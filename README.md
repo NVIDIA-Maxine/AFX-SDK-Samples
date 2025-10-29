@@ -1,4 +1,4 @@
-# NVIDIA Maxine AudioEffects SD
+# NVIDIA Maxine AudioEffects SDK
 
 The NVIDIA Maxine Audio Effects SDK provides audio effects for broadcast use cases with real-time audio processing.
 
@@ -6,4 +6,4 @@ The NVIDIA Maxine Audio Effects SDK provides audio effects for broadcast use cas
 
 This repository contains sample applications for the following platforms:
 - [`windows`](windows): Sample application for using the Windows SDK
-- [`linux`](linux): Sample application for using the Windows SDK
+- [`linux`](linux): Sample application for using the Linux SDK
