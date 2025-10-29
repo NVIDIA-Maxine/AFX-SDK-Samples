@@ -1,0 +1,7 @@
+effect denoiser
+sample_rate 16000
+model ../../models/sm_80/denoiser_16k.trtpkg
+real_time 0
+intensity_ratio 1.0
+input_wav_list  ../input_files/denoiser/16k/Fan_16k.wav
+output_wav_list out_16k.wav

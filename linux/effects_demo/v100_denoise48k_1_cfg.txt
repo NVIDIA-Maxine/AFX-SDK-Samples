@@ -1,0 +1,6 @@
+sample_rate 48000
+model ../../models/sm_70/denoiser_48k.trtpkg
+real_time 0
+intensity_ratio 1.0
+input_wav_list  ../input_files/denoiser/48k/Fan_48k.wav
+output_wav_list out_48k.wav
