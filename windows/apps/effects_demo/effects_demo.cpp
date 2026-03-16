@@ -911,11 +911,6 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
   if (effect == "denoiser" || effect == "dereverb_denoiser") {
     CHECK_STATUS(NvAFX_SetU32(handle, NVAFX_PARAM_ENABLE_VAD, vad_supported_));
     // Enabling VAD based on SDK user input!
-#if EFFECT_NVAFXDENOISER
-    if (effect_version_ == 2) {  // Recommended enabling VAD if effect version is 2.
-      CHECK_STATUS_AND_RETURN(NvAFX_SetU32(handle, NVAFX_PARAM_ENABLE_VAD, 1));
-    }
-#endif
   }
 #endif
 

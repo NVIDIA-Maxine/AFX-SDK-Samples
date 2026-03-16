@@ -1,6 +1,6 @@
-# NVIDIA Maxine AudioEffects SDK
+# NVIDIA AudioEffects SDK
 
-The NVIDIA Maxine Audio Effects SDK provides audio effects for broadcast use cases with real-time audio processing.
+The NVIDIA Audio Effects SDK provides audio effects for broadcast use cases with real-time audio processing.
 
 ## Sample Applications
 

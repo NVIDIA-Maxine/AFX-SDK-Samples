@@ -622,10 +622,6 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader) {
                                                        kIntensityRatioSupportedEffects.begin(),
                                                        kIntensityRatioSupportedEffects.end())
                                                            != effects.end();
-  if (effects[0] == "denoiser" && effect_version_ == 2) {
-    // Denoiser version 2 does not support intensity ratio
-    intensity_ratio_supported_ = false;
-  }
 
   if (intensity_ratio_supported_) {
     if (intensity_ratio_.size() == 1) {

@@ -207,9 +207,9 @@ if defined effect_version (
 
 if defined intensity_ratio (
     if /i "%effect%"=="denoiser" (
-        if not "%effect_version%"=="1" (
+        if not "%effect_version%"=="1" if not "%effect_version%"=="2" (
             if not "%intensity_ratio%"=="1.0" (
-                echo [INFO] intensity_ratio is only supported for effect=denoiser with effect_version=1.
+                echo [INFO] intensity_ratio is only supported for effect=denoiser with effect_version=1 or 2.
                 echo [INFO] Resetting intensity_ratio to default: 1.0
                 set "intensity_ratio=1.0"
             )
@@ -259,7 +259,9 @@ goto afterArgs
 if "%enable_vad%"=="0" (
     if /i "%effect%"=="denoiser" (
         if "!effect_version!"=="2" (
-            set "enable_vad=1"
+			if "%input_sample_rate%"=="16k" if "%output_sample_rate%"=="16k" (
+				set "enable_vad=1"
+			)
         )
     )
 )

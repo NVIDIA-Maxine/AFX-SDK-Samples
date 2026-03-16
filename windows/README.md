@@ -1,8 +1,8 @@
 # Readme
 
-NVIDIA MAXINE Audio Effects (AFX) SDK: API Source Code and Sample Applications
+NVIDIA Audio Effects (AFX) SDK: API Source Code and Sample Applications
 
-NVIDIA MAXINE AFX SDK provides various audio effects for broadcast use cases with real-time audio processing. Recordings of speech made outside of a recording studio can contain a lot of background noise, which causes the speech to be garbled and difficult to understand. This SDK comes with following audio effects to help clean the audio stream in real time and non real time use cases:
+NVIDIA AFX SDK provides various audio effects for broadcast use cases with real-time audio processing. Recordings of speech made outside of a recording studio can contain a lot of background noise, which causes the speech to be garbled and difficult to understand. This SDK comes with following audio effects to help clean the audio stream in real time and non real time use cases:
 1. Background Noise Removal (BNR). Version 1 and 2
 2. Room Echo Cancellation  (REC)
 3. Room Echo Cancellation + Background Noise Removal (BNR+REC)
@@ -24,9 +24,9 @@ The SDK is supported on NVIDIA GPUs with Tensor Cores.
 * CMake: v3.10 or later
 * NVIDIA Graphics Driver for Windows: 520.46 or later
 
-##  NVIDIA MAXINE Branding Guidelines
+##  NVIDIA Branding Guidelines
 
-If you integrate an NVIDIA MAXINE SDK within your product, please follow the required branding guidelines that are available here:
+If you integrate an NVIDIA SDK within your product, please follow the required branding guidelines that are available here:
 https://www.nvidia.com/maxine-sdk-guidelines
 
 ## Compiling the sample app

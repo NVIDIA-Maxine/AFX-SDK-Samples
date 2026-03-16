@@ -14,7 +14,7 @@ To build the container,
 - Run `build_container_image.sh` to build the container
 
 Once the container is build, to run the container, use the following command: `run_container_image.sh`
-This command will run an interactive shell inside the container. The SDK is located at `/opt/nvidia/maxine/Audio_Effects_SDK`.
+This command will run an interactive shell inside the container. The SDK is located at `/opt/nvidia/Audio_Effects_SDK`.
 
 This script maps the current working directory (here `samples/container`) to `/host` inside the container. Inside the container, `/host` can be used to copy files to/from the container. To specify a different folder for the container mapping, use the `-m <<dir>>` parameter(for example, `./run_container_image.sh -m out` will map `out` to `/host` inside the container - output files can be copied to `/host` from inside the container, will be accessible in the `out` folder on the host)
 
