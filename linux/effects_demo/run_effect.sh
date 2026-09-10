@@ -1,4 +1,5 @@
 #!/bin/bash
+export LANG="${LANG:-en_US.UTF-8}"
 
 # Config file location
 cfg_file=
@@ -15,9 +16,21 @@ multi_input=""
 frame_size=10;
 enable_vad=
 input_file=
+mic_profile=
 build_sample=1
 
 args=()
+
+declare -A mic_profile_map=( ["passthrough"]="-1"
+                             ["bright"]="0"
+                             ["vibrant"]="1"
+                             ["flat"]="2"
+                             ["full"]="3"
+                             ["thin"]="4"
+                             ["warm"]="5"
+                           )
+
+mic_profile_list=$(IFS=/; printf "%s" "${!mic_profile_map[*]}")
 
 declare -A gpu_map=( ["a100"]="sm_80"
                      ["a30"]="sm_80"
@@ -40,13 +53,10 @@ gpu_list=$(IFS=/; printf "%s" "${!gpu_map[*]}")
 declare -A supported_effects=( ["denoiser"]="16 48"
                                ["dereverb"]="16 48"
                                ["dereverb_denoiser"]="16 48"
-                               ["aec"]="16 48"
                                ["superres"]="8_to_16 16_to_48"
                                ["speaker_focus"]="16 48"
                                ["studio_voice_low_latency"]="48"
                                ["studio_voice_high_quality"]="16 48"
-                               ["voice_font_high_quality"]="16 48"
-                               ["voice_font_low_latency"]="16 48"
                              )
 
 supported_effects_list=$(IFS=/; printf "%s" "${!supported_effects[*]}")
@@ -66,6 +76,7 @@ while [[ "$#" -gt 0 ]]; do
         -f|--frame_size) frame_size="$2"; args+=($2); shift;;
         -v|--enable_vad) enable_vad=1;;
         -i|--input_file) input_file="$2"; unset 'args[${#args[@]}-1]'; shift;;
+        -p|--mic_profile) mic_profile="$2"; args+=($2); shift ;;
         -n|--no-build) build_sample=-;;
         -h|--help) echo -e "-g, --gpu : $gpu_list [default=t4]"
                    echo -e "-e, --effect : effect to use: $supported_effects_list [default=denoiser]"
@@ -78,6 +89,7 @@ while [[ "$#" -gt 0 ]]; do
                    echo -e "-f, --frame_size: frame size to be used 10/20ms. [default=10]"
                    echo -e "-v, --enable_vad: Enable VAD. Refer to the Programming Guide for supported effects. [default=disabled]"
                    echo -e "-i, --input_file: file/folder to be used as input, instead of using sample input files (file must be in correct format)"
+                   echo -e "-p, --mic_profile: Mic profile to use (studio_voice_low_latency only): $mic_profile_list [default=disabled]"
                    echo -e "-n, --no-build: Do not build sample app (use existing sample app inside build/effects_demo. If not selected, sample app is built by default)"
                    echo -e "-h, --help: print this help menu";exit;;
         *) echo "Unknown parameter passed: $1"; exit 1 ;;
@@ -102,10 +114,6 @@ if [[ ! -z "$reset" && "$effect" =~ "studio_voice" ]]; then
     # Change reset/multi-input sizes, as studio_voice low_latency and high latency supports only 1 batch size
     multi_input="0"
     reset="reset 1"
-elif [[ ! -z "$reset" && "$effect" =~ "voice_font" ]]; then
-    # Change reset/multi-input sizes, as Voice font supports a smaller batch size
-    multi_input="0,1,2"
-    reset="reset 1 3"
 fi
 
 # Verify if effect is supported
@@ -161,6 +169,14 @@ if ! [[ "$effect_version" =~ ^[12]$ ]]; then
   exit 1
 fi
 
+if [ ! -z "$mic_profile" ]; then
+  if [ -z "${mic_profile_map[$mic_profile]:-}" ]; then
+    echo "Invalid mic profile (got $mic_profile, supported $mic_profile_list)"
+    exit 1
+  fi
+  mic_profile="${mic_profile_map[$mic_profile]}"
+fi
+
 model="../../features/"
 if [[ "$effect" == "superres" ]]; then
   model="${model}/${effect}/models/${arch}/${effect}_${sample_rate}k_to_${output_sample_rate}k.trtpkg"
@@ -168,31 +184,26 @@ elif [ "$effect" == "denoiser" ] && [ "$effect_version" == 2 ]; then
   model="${model}/${effect}/models/${arch}/${effect}_v${effect_version}_${sample_rate}k.trtpkg"
 elif [[ "$effect" =~ "studio_voice" ]]; then
   model="${model}/studio_voice/models/${arch}/${effect}_${sample_rate}k.trtpkg"
-elif [[ "$effect" =~ "voice_font" ]]; then
-  input_model="${model}/voice_font/models/${arch}/${effect}_input.trtpkg"
-  if [ ! -f "$input_model" ]; then
-    echo "ERROR: Model file not found (using '$input_model')"
-    echo "Please download models using the download script (refer to features/README.md in the SDK folder)."
-    echo "For further details, please refer to the programming guide."
-    exit 1
-  fi
-  reference_model="${model}/voice_font/models/${arch}/voice_font_reference.trtpkg"
-  if [ ! -f "$reference_model" ]; then
-    echo "ERROR: Model file not found (using '$reference_model')"
-    echo "Please download models using the download script (refer to features/README.md in the SDK folder)."
-    echo "For further details, please refer to the programming guide."
-    exit 1
-  fi
-  model="${reference_model} ${input_model}"
 else
   model="${model}/${effect}/models/${arch}/${effect}_${sample_rate}k.trtpkg"
 fi
 
-if [[ ! "$effect" =~ "voice_font" ]] && [ ! -f "$model" ]; then
+if [ ! -f "$model" ]; then
   echo "ERROR: Model file not found (using '$model')."
   echo "Please download models using the download script (refer to features/README.md in the SDK folder)."
   echo "For further details, please refer to the programming guide."
   exit 1
+fi
+
+mic_profile_model=
+if [ "$effect" == "studio_voice_low_latency" ] && [ ! -z "$mic_profile" ] && [ "$mic_profile" -ge 0 ]; then
+  mic_profile_model="../../features/studio_voice/models/${arch}/studio_voice_mic_profile_48k.trtpkg"
+  if [ ! -f "$mic_profile_model" ]; then
+    echo "ERROR: Mic profile model file not found (using '$mic_profile_model')."
+    echo "Please download models using the download script (refer to features/README.md in the SDK folder)."
+    echo "For further details, please refer to the programming guide."
+    exit 1
+  fi
 fi
 
 OUT_DIR="${effect}/${sample_rate}k"
@@ -227,36 +238,13 @@ if [ ! -z "$input_file" ]; then
     out_file="$OUT_DIR/$(basename $input_file)"
   fi
 else
-    if [ "$effect" == "aec" ]; then
-        farend_wav=$(./list.sh ../input_files/aec/${sample_rate}k/farend ${batch_size} ${multi_input})
-        if [ $? -ne 0 ]; then
-            echo "Error generating input files list"
-            echo "Command returned: $farend_wav"
-            exit 1
-        fi
-        nearend_wav=${farend_wav//farend/nearend}
-        input_list="input_wav_list $nearend_wav
-input_farend_wav_list $farend_wav"
-    elif [[ "$effect" =~ "voice_font" ]]; then
-        input_wav=$(./list.sh ../input_files/voice_font/${sample_rate}k/input ${batch_size} ${multi_input})
-        if [ $? -ne 0 ]; then
-            echo "Error generating input files list"
-            echo "Command returned: $input_wav"
-            exit 1
-        fi
-        reference_wav=${input_wav//\/input\//\/reference\/}
-        reference_wav=${reference_wav//_short/}
-        input_list="input_wav_list $input_wav
-reference_wav_list $reference_wav"
-    else
-        wav=$(./list.sh ../input_files/${effect}/${sample_rate}k/ ${batch_size} ${multi_input})
-        if [ $? -ne 0 ]; then
-            echo "Error generating input files list"
-            echo "Command returned: $wav"
-            exit 1
-        fi
-        input_list="input_wav_list $wav"
+    wav=$(./list.sh ../input_files/${effect}/${sample_rate}k/ ${batch_size} ${multi_input})
+    if [ $? -ne 0 ]; then
+        echo "Error generating input files list"
+        echo "Command returned: $wav"
+        exit 1
     fi
+    input_list="input_wav_list $wav"
 
     for i in $(seq 1 $batch_size); do
         out_file="$out_file $OUT_DIR/${effect}_${sample_rate}k_$i.wav"
@@ -281,19 +269,6 @@ elif [ "$effect" == "studio_voice_high_quality" ]; then
         echo "Overriding frame size for Studio Voice High Quality (was ${frame_size}, supported: ${STUDIO_VOICE_HIGH_QUALITY_FRAME_SIZE})"
         frame_size=${STUDIO_VOICE_HIGH_QUALITY_FRAME_SIZE};
     fi
-elif [ "$effect" == "voice_font_high_quality" ]; then
-    # Voice Font has a larger input frame size
-    VOICE_FONT_FRAME_SIZE=800
-    if [ ${frame_size} -ne ${VOICE_FONT_FRAME_SIZE} ]; then
-        echo "Overriding frame size for Voice Font High Quality effect (was ${frame_size}, supported: ${VOICE_FONT_FRAME_SIZE})"
-        frame_size=${VOICE_FONT_FRAME_SIZE};
-    fi
-elif [ "$effect" == "voice_font_low_latency" ]; then
-    VOICE_FONT_FRAME_SIZE=160
-    if [ ${frame_size} -ne ${VOICE_FONT_FRAME_SIZE} ]; then
-        echo "Overriding frame size for Voice Font Low Latency effect (was ${frame_size}, supported: ${VOICE_FONT_FRAME_SIZE})"
-        frame_size=${VOICE_FONT_FRAME_SIZE};
-    fi
 fi
 
 echo "effect ${effect}
@@ -312,11 +287,6 @@ if [ ! -z "$reset" ]; then
       echo "Batch size must be 1 for Studio Voice + reset configs"
     exit 1
     fi
-  elif [[ "$effect" =~ "voice_font" ]]; then
-    if [ $batch_size -lt 3 ]; then
-    echo "Batch size must be at least 3 for reset config for Voice Font"
-      exit 1
-    fi
   elif [[ $batch_size -lt 5 ]]; then
     echo "Batch size must be at least 5 for reset configs"
     exit 1
@@ -326,6 +296,13 @@ fi
 
 if [ ! -z "$enable_vad" ]; then
   echo "enable_vad 1" >> $cfg_file
+fi
+
+if [ "$effect" == "studio_voice_low_latency" ] && [ ! -z "$mic_profile" ]; then
+  echo "mic_profile_id ${mic_profile}" >> $cfg_file
+  if [ ! -z "$mic_profile_model" ]; then
+    echo "mic_profile_model ${mic_profile_model}" >> $cfg_file
+  fi
 fi
 
 echo "Using the config file $cfg_file"

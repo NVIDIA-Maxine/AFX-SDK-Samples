@@ -19,10 +19,6 @@ ALL_STREAMS_ACTIVE="one_step_delay_streams none
 two_step_delay_streams none"
 SOME_STREAMS_ACTIVE="one_step_delay_streams 0 2 6 8
 two_step_delay_streams 3 5 9"
-VOICE_FONT_ALL_STREAMS_ACTIVE="one_step_delay_streams none
-two_step_delay_streams none"
-VOICE_FONT_SOME_STREAMS_ACTIVE="one_step_delay_streams 0 2
-two_step_delay_streams 3"
 
 all_streams_active=0
 active_streams=
@@ -48,11 +44,8 @@ gpu_list=$(IFS=/; printf "%s" "${!gpu_map[*]}")
 declare -A supported_effects=( ["denoiser"]="16 48"
                                ["dereverb"]="16 48"
                                ["dereverb_denoiser"]="16 48"
-                               ["aec"]="16 48"
                                ["superres"]="8_to_16 16_to_48"
                                ["speaker_focus"]="16 48"
-                               ["voice_font_high_quality"]="16 48"
-                               ["voice_font_low_latency"]="16 48"
                              )
 
 supported_effects_list=$(IFS=/; printf "%s" "${!supported_effects[*]}")
@@ -99,12 +92,6 @@ fi
 if [[ ! -f build/effects_delayed_streams_demo ]]; then
     echo "ERROR: Could not find effects_demo binary. Please build it (run this script without '-n')"
     exit 1
-fi
-
-if [[ ! -z "$reset" && "$effect" =~ "voice_font" ]]; then
-    # Change reset/multi-input sizes, as Voice font supports a smaller batch size
-    multi_input="0,1,2"
-    reset="reset 1 3"
 fi
 
 # Verify if effect is supported
@@ -161,21 +148,10 @@ if ! [[ "$effect_version" =~ ^[12]$ ]]; then
 fi
 
 # Active streams
-if [[ "$effect" =~ "voice_font" ]]; then
-  if [ "$all_streams_active" == "0" ]; then
-    active_streams=$VOICE_FONT_SOME_STREAMS_ACTIVE;
-  else
-    active_streams=$VOICE_FONT_ALL_STREAMS_ACTIVE;
-  fi
-  # Voice Font currently supports a smaller batch size
-  VOICE_FONT_MAX_BATCH_SIZE=4
-  batch_size=$VOICE_FONT_MAX_BATCH_SIZE
+if [ "$all_streams_active" == "0" ]; then
+  active_streams=$SOME_STREAMS_ACTIVE;
 else
-  if [ "$all_streams_active" == "0" ]; then
-    active_streams=$SOME_STREAMS_ACTIVE;
-  else
-    active_streams=$ALL_STREAMS_ACTIVE;
-  fi
+  active_streams=$ALL_STREAMS_ACTIVE;
 fi
 
 model="../../features/"
@@ -183,80 +159,28 @@ if [[ "$effect" == "superres" ]]; then
   model="${model}/${effect}/models/${arch}/${effect}_${sample_rate}k_to_${output_sample_rate}k.trtpkg"
 elif [ "$effect" == "denoiser" ] && [ "$effect_version" == 2 ]; then
   model="${model}/${effect}/models/${arch}/${effect}_v${effect_version}_${sample_rate}k.trtpkg"
-elif [[ "$effect" =~ "voice_font" ]]; then
-  input_model="${model}/voice_font/models/${arch}/${effect}_input.trtpkg"
-  if [ ! -f "$input_model" ]; then
-    echo "ERROR: Model file not found (using '$input_model')"
-    echo "Please download models using the download script (refer to features/README.md in the SDK folder)."
-    echo "For further details, please refer to the programming guide."
-    exit 1
-  fi
-  reference_model="${model}/voice_font/models/${arch}/voice_font_reference.trtpkg"
-  if [ ! -f "$reference_model" ]; then
-    echo "ERROR: Model file not found (using '$reference_model')"
-    echo "Please download models using the download script (refer to features/README.md in the SDK folder)."
-    echo "For further details, please refer to the programming guide."
-    exit 1
-  fi
-  model="${reference_model} ${input_model}"
 else
   model="${model}/${effect}/models/${arch}/${effect}_${sample_rate}k.trtpkg"
 fi
 
-if [[ ! "$effect" =~ "voice_font" ]] && [ ! -f "$model" ]; then
+if [ ! -f "$model" ]; then
   echo "Model file not found (using '$model')"
   exit 1
 fi
 input_list=""
-if [ "$effect" == "aec" ]; then
-    farend_wav=$(./list.sh ../input_files/aec/${sample_rate}k/farend ${batch_size} ${multi_input})
-    if [ $? -ne 0 ]; then
-        echo "Error generating input files list"
-        echo "Command returned: $farend_wav"
-        exit 1
-    fi
-    nearend_wav=${farend_wav//farend/nearend}
-    input_list="input_wav_list $nearend_wav
-input_farend_wav_list $farend_wav"
-    elif [[ "$effect" =~ "voice_font" ]]; then
-        input_wav=$(./list.sh ../input_files/voice_font/${sample_rate}k/input ${batch_size} ${multi_input})
-        if [ $? -ne 0 ]; then
-            echo "Error generating input files list"
-            echo "Command returned: $input_wav"
-            exit 1
-        fi
-        reference_wav=${input_wav//\/input\//\/reference\/}
-        reference_wav=${reference_wav//_short/}
-        input_list="input_wav_list $input_wav
-reference_wav_list $reference_wav"
-    else
-        wav=$(./list.sh ../input_files/${effect}/${sample_rate}k/ ${batch_size} ${multi_input})
-        if [ $? -ne 0 ]; then
-            echo "Error generating input files list"
-            echo "Command returned: $wav"
-            exit 1
-        fi
-        input_list="input_wav_list $wav"
-    fi
+wav=$(./list.sh ../input_files/${effect}/${sample_rate}k/ ${batch_size} ${multi_input})
+if [ $? -ne 0 ]; then
+    echo "Error generating input files list"
+    echo "Command returned: $wav"
+    exit 1
+fi
+input_list="input_wav_list $wav"
 
 out_file=""
 for i in $(seq 1 $batch_size); do
     out_file="$out_file ${effect}_${sample_rate}k_$i.wav"
 done
 
-if [[ "$effect" =~ "voice_font" ]]; then
-    # Voice Font has a larger inpuit frame size
-    if  [ "$effect" == "voice_font_high_quality" ]; then
-      VOICE_FONT_FRAME_SIZE=800
-    else
-      VOICE_FONT_FRAME_SIZE=160
-    fi
-
-    if [ ${frame_size} -ne ${VOICE_FONT_FRAME_SIZE} ]; then
-        echo "Overriding frame size for Voice Font (was ${frame_size}, supported: ${VOICE_FONT_FRAME_SIZE})"
-        frame_size=${VOICE_FONT_FRAME_SIZE};
-    fi
-fi
 echo "effect ${effect}
 sample_rate ${sample_rate}000
 model ${model}

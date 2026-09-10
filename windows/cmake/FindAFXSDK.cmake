@@ -97,8 +97,3 @@ set(ENV{AFX_SDK_ROOT} "${AFX_SDK_ROOT}")
 
 # Verify
 message(STATUS "ENV AFX_SDK_ROOT = $ENV{AFX_SDK_ROOT}")
-
-FILE(WRITE ${CMAKE_CURRENT_SOURCE_DIR}/apps/effects_demo/scripts/set_afx_sdk_root.bat
-"@echo off\n"
-"set \"AFX_SDK_ROOT=${AFX_SDK_ROOT}\"\n"
-)

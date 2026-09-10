@@ -27,9 +27,11 @@
 #include <iostream>
 #include <sstream>
 
+#include "utf8_utils.h"
+
 bool ConfigReader::Load(const std::string& config_filename) {
   std::ifstream configFile;
-  configFile.open(config_filename, std::ios_base::in);
+  configFile.open(afx_sample::Utf8ToWide(config_filename).c_str(), std::ios_base::in);
   int line_number = 0;
   if (configFile.is_open()) {
     // read stream line by line
@@ -63,12 +65,6 @@ bool ConfigReader::Load(const std::string& config_filename) {
         return false;
       }
       std::string value = line.substr(start);
-#ifdef __linux__
-      // Remove trailing \r s
-      if (value.size() && value[value.size() - 1] == '\r') {
-        value.pop_back();
-      }
-#endif
       config_dict_.insert({name, value});
     }
     configFile.close();
@@ -98,7 +94,7 @@ bool ConfigReader::GetConfigValue(const std::string& name, std::string* value) c
 
   auto iter = config_dict_.find(name);
   if (iter == config_dict_.end()) {
-    std::cerr << "Unable to find \"effect\" configuration" << std::endl;
+    std::cerr << "Unable to find \"" << name << "\" configuration" << std::endl;
     return false;
   }
 

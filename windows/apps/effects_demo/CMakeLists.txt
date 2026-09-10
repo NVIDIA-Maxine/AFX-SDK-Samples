@@ -23,7 +23,7 @@ cmake_minimum_required(VERSION 3.10.0)
 
 project(effects_demo LANGUAGES CXX)
 
-set(SOURCE_FILES effects_demo.cpp)
+set(SOURCE_FILES effects_demo.cpp ${AFXSDK_FEATURES_HEADER})
 set(AUDIOFX_SDK_UTILS_SRCS ../../utils/wave_reader/waveReadWrite.cpp
                            ../../utils/wave_reader/waveReadWrite.hpp
 							../../utils/config_reader/ConfigReader.cpp
@@ -33,8 +33,10 @@ set(AUDIOFX_SDK_UTILS_SRCS ../../utils/wave_reader/waveReadWrite.cpp
 source_group("Source Files" FILES ${SOURCE_FILES} ${AUDIOFX_SDK_UTILS_SRCS})
 
 add_executable(effects_demo ${SOURCE_FILES} ${AUDIOFX_SDK_UTILS_SRCS})
+target_include_directories(effects_demo PUBLIC ${AFXSDK_GENERATED_DIR})
 target_include_directories(effects_demo PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_include_directories(effects_demo PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+target_include_directories(effects_demo PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../../utils)
 target_include_directories(effects_demo PUBLIC ${AFX_SDK_ROOT}/include)
 target_include_directories(effects_demo PUBLIC ${AFX_SDK_ROOT}/features)
 target_include_directories(effects_demo PUBLIC ${AFX_SDK_ROOT}/lib)
@@ -45,7 +47,16 @@ target_link_libraries(effects_demo PUBLIC
 
 add_custom_command(TARGET effects_demo POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
-	${CMAKE_CURRENT_SOURCE_DIR}/scripts $<TARGET_FILE_DIR:effects_demo>/scripts)
+	${CMAKE_CURRENT_SOURCE_DIR}/scripts $<TARGET_FILE_DIR:effects_demo>/scripts
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    ${AFXSDK_ROOT_SCRIPT} $<TARGET_FILE_DIR:effects_demo>/scripts/set_afx_sdk_root.bat
+    # GitLab source archives contain the repository's LF blobs, while a Windows
+    # checkout commonly presents the same files as CRLF. Normalize the copied
+    # launchers so both acquisition paths produce identical runnable scripts.
+    COMMAND ${CMAKE_COMMAND}
+        "-DROOT=$<TARGET_FILE_DIR:effects_demo>/scripts"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/NormalizeWindowsBatch.cmake"
+    VERBATIM)
 	
 add_custom_command(TARGET effects_demo POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -53,6 +64,7 @@ add_custom_command(TARGET effects_demo POST_BUILD
 
 
 file(TO_NATIVE_PATH "${AFX_SDK_ROOT}/bin/external/cuda/bin" CUDA_PATH_STR)
+file(TO_NATIVE_PATH "${AFX_SDK_ROOT}/bin/external/nvtrt/bin" NVTRT_PATH_STR)
 file(TO_NATIVE_PATH "${AFX_SDK_ROOT}/bin/external/openssl/bin" OPENSSL_PATH_STR)
 file(TO_NATIVE_PATH "${AFX_SDK_ROOT}/bin" AFXSDK_PATH_STR)
 set(PATH_STR "PATH=%PATH%" ${CUDA_PATH_STR} ${NVTRT_PATH_STR} ${OPENSSL_PATH_STR} ${AFXSDK_PATH_STR})

@@ -69,8 +69,8 @@ while [[ "$#" -gt 0 ]]; do
         -t|--all_streams_active) all_streams_active=$ALL_STREAMS_ACTIVE;;
         -n|--no-build) build_sample=0;;
         -h|--help) echo -e "-g, --gpu : $gpu_list [default=t4]"
-                   echo -e "-e1, --effect1 : First effect to use: denoiser/dereverb/dereverb_denoiser/aec/seaker_focus/superres [default=denoiser]"
-                   echo -e "-e2, --effect2 : Second effect to use: denoiser/dereverb/dereverb_denoiser/aec/superres [default=denoiser]"
+                   echo -e "-e1, --effect1 : First effect to use: denoiser/dereverb/dereverb_denoiser/seaker_focus/superres [default=denoiser]"
+                   echo -e "-e2, --effect2 : Second effect to use: denoiser/dereverb/dereverb_denoiser/superres [default=denoiser]"
                    echo -e "-u, --ulimit : raise files open ulimit, this is used when running larger batch sizes that exceed the kernel maximum open files limit. Warning: Use this option with caution. [default=0(unusued)]"
                    echo -e "-s1, --sample_rate1 : sample rate to use 8/16/48 (in kHz) for first effect. [default=16]"
                    echo -e "-s2, --sample_rate2 : sample rate to use 8/16/48 (in kHz) for second effect. [default=48]"

@@ -28,13 +28,12 @@
 #include <cstdint>
 #include <sstream>
 
-#ifdef _WIN32
 #include <Shlwapi.h>
 #include <io.h>
+#include <windows.h>
 #pragma comment(lib, "Shlwapi.lib")
-#else
-#include <unistd.h>
-#endif
+
+#include "utf8_utils.h"
 
 #include "waveReadWrite.hpp"
 
@@ -61,11 +60,11 @@ const float* CWaveFileRead::GetFloatPCMData() {
         outputWaveData[i] = audioSample / 32768.0f;
       } break;
       case 24: {
-        int32_t audioSample = *(reinterpret_cast<int32_t*>(audioDataPtr));
-        uint8_t data0 = audioSample & 0x000000ff;
-        uint8_t data1 = static_cast<uint8_t>((audioSample & 0x0000ff00) >> 8);
-        uint8_t data2 = static_cast<uint8_t>((audioSample & 0x00ff0000) >> 16);
-        int32_t Value = ((data2 << 24) | (data1 << 16) | (data0 << 8)) >> 8;
+        const uint8_t* sample = reinterpret_cast<const uint8_t*>(audioDataPtr);
+        int32_t Value = (static_cast<int32_t>(sample[2]) << 24) |
+                        (static_cast<int32_t>(sample[1]) << 16) |
+                        (static_cast<int32_t>(sample[0]) << 8);
+        Value >>= 8;
         outputWaveData[i] = Value / 8388608.0f;
       } break;
       case 32: {
@@ -106,13 +105,18 @@ const RiffChunk* CWaveFileRead::FindChunk(const uint8_t* data, size_t sizeBytes,
   if (!data) return nullptr;
 
   const uint8_t* ptr = data;
-  const uint8_t* end = data + sizeBytes;
+  size_t remaining = sizeBytes;
 
-  while (end > (ptr + sizeof(RiffChunk))) {
+  while (remaining >= sizeof(RiffChunk)) {
     const RiffChunk* header = reinterpret_cast<const RiffChunk*>(ptr);
+    const size_t chunkSize = header->chunkSize;
+    if (chunkSize > remaining - sizeof(RiffChunk)) return nullptr;
+
     if (header->chunkId == fourcc) return header;
 
-    ptr += (header->chunkSize + sizeof(RiffChunk));
+    const size_t chunkBytes = sizeof(RiffChunk) + chunkSize;
+    ptr += chunkBytes;
+    remaining -= chunkBytes;
   }
 
   return nullptr;
@@ -126,11 +130,7 @@ CWaveFileRead::CWaveFileRead(std::string wavFile)
       m_WaveDataSize(0),
       m_NumAlignedSamples(0) {
   memset(&m_WaveFormatEx, 0, sizeof(m_WaveFormatEx));
-#ifdef __linux__
-  if (access(m_wavFile.c_str(), R_OK) == 0)
-#else
-  if (PathFileExistsA(m_wavFile.c_str()))
-#endif
+  if (PathFileExistsW(afx_sample::Utf8ToWide(m_wavFile).c_str()))
   {
     if (readPCM(m_wavFile.c_str()) == 0) m_validFile = true;
   }
@@ -140,7 +140,7 @@ inline bool loadFile(std::string const& infilename, std::string* outData) {
   std::string result;
   std::string filename = infilename;
 
-  std::ifstream stream(filename.c_str(), std::ios::binary | std::ios::in);
+  std::ifstream stream(afx_sample::Utf8ToWide(filename).c_str(), std::ios::binary | std::ios::in);
   if (!stream.is_open()) {
     return false;
   }
@@ -190,7 +190,12 @@ int CWaveFileRead::readPCM(const char* szFileName) {
     return -1;
   }
 
-  const RiffChunk* fmtChunk = FindChunk(ptr, riffHeader->chunkSize, MAKEFOURCC('f', 'm', 't', ' '));
+  const size_t riffDataSize = static_cast<size_t>(riffHeader->chunkSize) - sizeof(riffHeader->fileTag);
+  if (riffDataSize > static_cast<size_t>(waveEnd - ptr)) {
+    return -1;
+  }
+
+  const RiffChunk* fmtChunk = FindChunk(ptr, riffDataSize, MAKEFOURCC('f', 'm', 't', ' '));
   if (!fmtChunk || fmtChunk->chunkSize < sizeof(waveFormat_basic)) {
     return -1;
   }
@@ -215,7 +220,7 @@ int CWaveFileRead::readPCM(const char* szFileName) {
     return -1;
   }
 
-  const RiffChunk* dataChunk = FindChunk(ptr, riffChunk->chunkSize, MAKEFOURCC('d', 'a', 't', 'a'));
+  const RiffChunk* dataChunk = FindChunk(ptr, riffDataSize, MAKEFOURCC('d', 'a', 't', 'a'));
   if (!dataChunk || !dataChunk->chunkSize) {
     return -1;
   }
@@ -267,7 +272,7 @@ bool CWaveFileWrite::writeChunk(const void* data, uint32_t len) {
   if (!m_validState) return false;
 
   if (!m_fp) {
-    m_fp = fopen(m_wavFile.c_str(), "wb");
+    m_fp = _wfopen(afx_sample::Utf8ToWide(m_wavFile).c_str(), L"wb");
     if (!m_fp) return false;
 
     int64_t offset = sizeof(RiffHeader) + sizeof(RiffChunk) + sizeof(waveFormat_basic) + sizeof(RiffChunk);

@@ -48,8 +48,6 @@ namespace {
 const char kConfigEffectVariable[] = "effect";
 const char kConfigSampleRateVariable[] = "sample_rate";
 const char kConfigFileInputVariable[] = "input_wav_list";
-const char kConfigFileInputFarendVariable[] = "input_farend_wav_list";
-const char kConfigFileReferenceVariable[] = "reference_wav_list";
 const char kConfigFileOutputVariable[] = "output_wav_list";
 const char kConfigResetVariable[] = "reset";
 const char kConfigFrameSize[] = "frame_size";
@@ -132,10 +130,6 @@ struct StreamData {
   unsigned current_offset = 0;
   // 32-bit float audio samples read from all input wav files
   std::vector<float>* input_wav_samples;
-  // (AEC only) 32-bit float audio samples for farend input wav files
-  std::vector<float>* input_farend_wav_samples;
-  std::vector<float>* reference_wav_samples;
-  std::vector<int> reference_end_offsets;
   // Wav file name(s) to write the output data
   std::string output_wav_file;
   // Object for wav writing library
@@ -179,18 +173,12 @@ class EffectsDemoApp {
   std::vector<StreamData> stream_data_;
   // Input files list
   std::vector<std::string> input_wav_list_;
-  // Whether AEC is enabled
-  bool is_aec_ = false;
-  // Whether Voice Font is enabled
-  bool is_voice_font_ = false;
   // VAD
   bool vad_supported_ = false;
   // Effect Version support (denoiser only)
   bool effect_version_supported_ = false;
   // Effect Version
   unsigned int effect_version_ = 1;
-  // Obtain farend audio if effect is AEC
-  std::vector<std::string> input_farend_wav_list_;
   // Output files list
   std::vector<std::string> output_wav_list_;
   // Reset list. Set based on entries in config file
@@ -199,9 +187,6 @@ class EffectsDemoApp {
   std::vector<NvAFX_Bool> reset_map_;
   // Activity map
   std::vector<NvAFX_Bool> activity_map_;
-  // Voice Font: Set reference if file ends
-  std::vector<const float*> ref_data_;
-  std::vector<uint32_t> ref_stream_idx_;
 };
 
 bool EffectsDemoApp::validateConfig(const ConfigReader& config_reader) {
@@ -280,12 +265,6 @@ void EffectsDemoApp::loadInputFrame(const std::vector<uint32_t>& streams, std::v
     auto stream_offset = stream_data_[stream_id].current_offset;
     float *in = stream_data_[stream_id].input_wav_samples->data() + stream_offset;
     std::copy(in, in + num_input_samples_per_frame_, &input_frame[stream_id * num_input_samples_per_frame_]);
-    if (is_aec_) {
-      int num_streams = stream_data_.size();
-      in = stream_data_[stream_id].input_farend_wav_samples->data() + stream_offset;
-      std::copy(in, in + num_input_samples_per_frame_,
-                &input_frame[(num_streams + stream_id) * num_input_samples_per_frame_]);
-    }
     // Check if this file is finished, if so, start a new file
     if (stream_data_[stream_id].file_end_offsets.size() && 
         stream_offset == static_cast<unsigned>(stream_data_[stream_id].file_end_offsets[0])) {
@@ -301,12 +280,6 @@ void EffectsDemoApp::loadInputFrame(const std::vector<uint32_t>& streams, std::v
             std::unique_ptr<CWaveFileWrite>(new CWaveFileWrite(filename, output_sample_rate_, 1, 32, true));
         if (reset_list_[stream_id]) {
           reset_map_[stream_id] = NVAFX_TRUE;
-        }
-        if (is_voice_font_) {
-          // Mark reference update
-          ref_stream_idx_.push_back(stream_id);
-          ref_data_.push_back(stream_data_[stream_id].reference_wav_samples->data() +
-                              stream_data_[stream_id].reference_end_offsets[0]);
         }
       }
     }
@@ -335,32 +308,10 @@ bool EffectsDemoApp::runEffect(NvAFX_Handle handle, const std::vector<uint32_t>&
     }
     memset(reset_map_.data(), NVAFX_FALSE, sizeof(reset_map_[0]) * reset_map_.size());
   }
-  if (is_voice_font_ && !ref_stream_idx_.empty()) {
-#if EFFECT_VOICE_FONT_HIGH_QUALITY || EFFECT_VOICE_FONT_LOW_LATENCY
-    auto start_tick = std::chrono::high_resolution_clock::now();
-    if (NvAFX_SetStreamFloatList(handle, NVAFX_PARAM_REFERENCE_AUDIO,
-                                 ref_stream_idx_.data(), ref_data_.data(),
-                                 ref_stream_idx_.size())
-        != NVAFX_STATUS_SUCCESS) {
-      std::cerr << "Could not set reference data" <<std::endl;
-      return false;
-    }
-    auto end_tick = std::chrono::high_resolution_clock::now();
-    auto total = (std::chrono::duration<float>(end_tick - start_tick)).count();
-    std::streamsize old_pres = std::cout.precision();
-    std::cout<< "Setting reference took " << std::setprecision(2) << total
-        << " secs." << std::setprecision(old_pres) << std::endl;
-    ref_stream_idx_.clear();
-    ref_data_.clear();
-#endif
-  }
 
   const float* input[2];
   float* output[1];
   input[0] = input_frame.data();
-  if (is_aec_) {
-    input[1] = &input_frame[input_frame.size()/num_input_channels_];
-  }
   output[0] = output_frame.data();
   auto start_tick = std::chrono::high_resolution_clock::now();
   if (NvAFX_Run(handle, input, output, num_input_samples_per_frame_, num_input_channels_) != NVAFX_STATUS_SUCCESS) {
@@ -528,29 +479,11 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader)
       status = NvAFX_CreateEffect(NVAFX_EFFECT_DEREVERB_DENOISER, &handle);
     } else
 #endif // EFFECT_DEREVERB_DENOISER
-#if EFFECT_AEC
-      if (effects[0] == "aec") {
-      status = NvAFX_CreateEffect(NVAFX_EFFECT_AEC, &handle);
-      is_aec_ = true;
-    } else
-#endif // EFFECT_AEC
 #if EFFECT_SUPERRES
       if (effects[0] == "superres") {
       status = NvAFX_CreateEffect(NVAFX_EFFECT_SUPERRES, &handle);
     } else
 #endif // EFFECT_SUPERRES
-#if EFFECT_VOICE_FONT_HIGH_QUALITY
-      if (effects[0] == "voice_font" || effects[0] == "voice_font_high_quality") {
-      status = NvAFX_CreateEffect(NVAFX_EFFECT_VOICE_FONT_HIGH_QUALITY, &handle);
-      is_voice_font_ = true;
-    } else
-#endif // EFFECT_VOICE_FONT_HIGH_QUALITY
-#if EFFECT_VOICE_FONT_LOW_LATENCY
-      if (effects[0] == "voice_font_low_latency") {
-      status = NvAFX_CreateEffect(NVAFX_EFFECT_VOICE_FONT_LOW_LATENCY, &handle);
-      is_voice_font_ = true;
-    } else
-#endif //EFFECT_VOICE_FONT_LOW_LATENCY
 #if EFFECT_SPEAKER_FOCUS
       if (effects[0] == "speaker_focus") {
       status = NvAFX_CreateEffect(NVAFX_EFFECT_SPEAKER_FOCUS, &handle);
@@ -658,29 +591,6 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader)
     unsigned frame_size = std::strtoul(config_value.c_str(), nullptr, 0);
     // frame_size is in milliseconds.
     num_input_samples_per_frame = (input_sample_rate_ * frame_size) / 1000;
-  }
-
-    // Obtain farend audio if effect is AEC
-  std::vector<std::string> input_farend_wav_list;
-  if (is_aec_) {
-    input_farend_wav_list_ = config_reader.GetConfigValueList(kConfigFileInputFarendVariable);
-    if (input_farend_wav_list_.size() != input_wav_list_.size()) {
-      std::cerr << "AEC effect requires farend audio as input in addition to nearend audio."
-                   "Please ensure that the config value \"" << kConfigFileInputFarendVariable <<
-                   "\" is present and has correct number of files" << std::endl;
-      return false;
-    }
-  }
-
-  std::vector<std::string> reference_wav_list;
-  if (is_voice_font_) {
-    reference_wav_list = config_reader.GetConfigValueList(kConfigFileReferenceVariable);
-    if (reference_wav_list.size() != input_wav_list_.size()) {
-      std::cerr << "Voice Font effect requires reference audio files in addition to input audio."
-                   "Please ensure that the config value \"" << kConfigFileReferenceVariable
-                   << "\" is present and has the correct number of files" << std::endl;
-      return false;
-    }
   }
 
   NvAFX_Status status;
@@ -802,18 +712,6 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader)
     return false;
   }
 
-  // If Voice Font, also get the size of the reference audio frame
-  unsigned int num_ref_samples_per_frame = 0;
-#if EFFECT_VOICE_FONT_HIGH_QUALITY || EFFECT_VOICE_FONT_LOW_LATENCY
-  if (is_voice_font_) {
-    if (NvAFX_GetU32(handle, NVAFX_PARAM_REFERENCE_NUM_INPUT_SAMPLES_PER_FRAME, &num_ref_samples_per_frame)
-        != NVAFX_STATUS_SUCCESS) {
-      std::cerr << "NvAFX_GetU32(NVAFX_PARAM_REFERENCE_NUM_INPUT_SAMPLES_PER_FRAME) failed" << std::endl;
-      return false;
-    }
-  }
-#endif
-
   std::cout << "Effect properties:" << std::endl
             << "  Effect                   : " << effect_name << std::endl
             << "  Input Channels           : " << num_input_channels_ << std::endl
@@ -844,49 +742,6 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader)
       max_num_samples = data.input_wav_samples->size();
     }
 
-    if (is_aec_) {
-      unsigned int num_samples = 0;
-      std::vector<int> end_offsets;
-
-      if (!ReadWavFile(input_farend_wav_list_[i], input_sample_rate_, &data.input_farend_wav_samples,
-                       &num_samples, &end_offsets, num_input_samples_per_frame_)) {
-        std::cerr << "Unable to read wav file: " << input_farend_wav_list_[i] << std::endl;
-        if (errno == EMFILE) {
-          std::cerr << "Open file limit reached. Please increase file limit using the ulimit "
-                       "utility (for example, \"ulimit -n 20000\"). Please refer to the "
-                       "documentation of the ulimit utility for more details." << std::endl;
-        }
-        return false;
-      }
-
-      if (num_samples != data.num_samples || end_offsets != data.file_end_offsets) {
-        std::cerr << "Input farend file specification does not match nearend file specification."
-                     "Farend and Nearend files must have the same number of samples";
-        return false;
-      }
-    }
-
-    if (is_voice_font_) {
-      unsigned int num_samples = 0;
-
-      if (!ReadWavFile(reference_wav_list[i], input_sample_rate_, &data.reference_wav_samples,
-                       &num_samples, &data.reference_end_offsets)) {
-        std::cerr << "Unable to read wav file: " << reference_wav_list[i] << std::endl;
-        if (errno == EMFILE) {
-          std::cerr << "Open file limit reached. Please increase file limit using the ulimit "
-                       "utility (for example, \"ulimit -n 20000\"). Please refer to the "
-                       "documentation of the ulimit utility for more details." << std::endl;
-        }
-        return false;
-      }
-
-      if (num_samples < num_ref_samples_per_frame) {
-        std::cerr << "Reference file does not have enough data. Please ensure that "
-                     "reference file has " << num_ref_samples_per_frame << " samples "
-                     "(if extra samples are present, they will be discarded)." << std::endl;
-        return false;
-      }
-    }
     data.output_wav_file = output_wav_list_[i];
     data.wav_write =
         std::unique_ptr<CWaveFileWrite>(new CWaveFileWrite(output_wav_list_[i], output_sample_rate_,
@@ -918,30 +773,6 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader)
   std::vector<float> input_frame(num_input_channels_ * num_input_samples_per_frame_ * num_streams);
   std::vector<float> output_frame(num_output_channels_ * num_output_samples_per_frame_ * num_streams);
 
-  if (is_voice_font_) {
-    std::vector<const float*> reference_frame_ptrs(num_streams);
-    std::vector<unsigned int> stream_idx (num_streams);
-
-    for (int i = 0; i < num_streams; i++) {
-      stream_idx[i] = i;
-      reference_frame_ptrs[i] = stream_data_[i].reference_wav_samples->data();
-    }
-
-#if EFFECT_VOICE_FONT_HIGH_QUALITY || EFFECT_VOICE_FONT_LOW_LATENCY
-    auto start_tick = std::chrono::high_resolution_clock::now();
-    if (NvAFX_SetStreamFloatList(handle, NVAFX_PARAM_REFERENCE_AUDIO,
-                                 stream_idx.data(), reference_frame_ptrs.data(), num_streams)
-        != NVAFX_STATUS_SUCCESS) {
-      std::cerr << "Could not set reference data" <<std::endl;
-      return false;
-    }
-    auto end_tick = std::chrono::high_resolution_clock::now();
-    auto total = (std::chrono::duration<float>(end_tick - start_tick)).count();
-    std::streamsize old_pres = std::cout.precision();
-    std::cout<< "Setting reference took " << std::setprecision(2) << total
-             << " secs." << std::setprecision(old_pres) << std::endl;
-#endif
-  }
   std::string progress_bar = "[          ] ";
   std::cout << "Processed: " << progress_bar << "0%\r";
   std::cout.flush();

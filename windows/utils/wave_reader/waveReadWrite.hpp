@@ -51,16 +51,6 @@
 // 'atad' (little endian data)
 #define WAVE_DATA 0x61746164
 
-#define DEBUG 1
-
-#if DEBUG
-#define PRINTCONTROL(x) x;
-#define WAVE_ZERO_ON_ALLOCATE 1
-#else
-#define PRINTCONTROL(x)
-#define WAVE_ZERO_ON_ALLOCATE 0
-#endif
-
 #define MAX_CHANNELS 64
 
 #define MAKEFOURCC(a, b, c, d) ((uint32_t)(((d) << 24) | ((c) << 16) | ((b) << 8) | (a)))

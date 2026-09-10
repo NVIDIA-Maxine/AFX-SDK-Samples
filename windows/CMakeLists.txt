@@ -23,8 +23,8 @@ cmake_minimum_required(VERSION 3.10.0)
 
 project(NvAudioEffectsSampleApps CXX)
 
-# Require C++11 and disable non-standard extensions
-set(CMAKE_CXX_STANDARD 14)
+# Require C++17 and disable non-standard extensions
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -53,6 +53,14 @@ else()
 endif()
 
 message(STATUS "AFX_SDK_ROOT = ${AFX_SDK_ROOT}")
+
+set(AFXSDK_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
+file(MAKE_DIRECTORY "${AFXSDK_GENERATED_DIR}")
+file(TO_NATIVE_PATH "${AFX_SDK_ROOT}" AFX_SDK_ROOT_NATIVE)
+set(AFXSDK_ROOT_SCRIPT "${AFXSDK_GENERATED_DIR}/set_afx_sdk_root.bat")
+file(WRITE "${AFXSDK_ROOT_SCRIPT}"
+    "@echo off\n"
+    "set \"AFX_SDK_ROOT=${AFX_SDK_ROOT_NATIVE}\"\n")
 
 message(STATUS "Trying to discover the AFX SDK features")
 find_package(AFXSDKFeatures REQUIRED)

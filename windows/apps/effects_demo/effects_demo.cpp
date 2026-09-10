@@ -24,6 +24,7 @@
 #include <nvAudioEffects.h>
 
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <iomanip>
 #include <iostream>
@@ -35,9 +36,17 @@
 #include <utils/config_reader/ConfigReader.hpp>
 #include <utils/wave_reader/waveReadWrite.hpp>
 
-#include "features.gen.h"
+#include <features.gen.h>
 
+#include <windows.h>
+#include <shellapi.h>
+#pragma comment(lib, "Shell32.lib")
+
+#include "utf8_utils.h"
+
+#ifndef MAX_PATH
 #define MAX_PATH 260
+#endif
 
 namespace {
 
@@ -54,17 +63,41 @@ const char kConfigFileOutputSampleRateVariable[] = "output_sample_rate";
 const char kConfigVadEnable[] = "enable_vad";
 #endif
 
-#if EFFECT_NVAFXAEC
-const char kConfigFileInputFarEndVariable[] = "input_farend_wav";
-#endif
 
 #if EFFECT_NVAFXDENOISER
 const char kConfigEffectVersion[] = "effect_version";
 #endif
 
-#if EFFECT_NVAFXVOICEFONTHIGHQUALITY || EFFECT_NVAFXVOICEFONTLOWLATENCY
-const char kConfigFileReferenceVariable[] = "reference_wav";
-const char kConfigFileReferenceModelVariable[] = "reference_model";  // Only for voice font
+
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+const char kConfigMicProfileModelVariable[] = "mic_profile_model";
+const char kConfigMicProfileIdVariable[] = "mic_profile_id";
+
+const char* MicProfileLabel(int mic_profile_id) {
+  switch (mic_profile_id) {
+    case NVAFX_MIC_PROFILE_PASSTHROUGH: return "passthrough";
+    case NVAFX_MIC_PROFILE_BRIGHT:      return "bright";
+    case NVAFX_MIC_PROFILE_VIBRANT:     return "vibrant";
+    case NVAFX_MIC_PROFILE_FLAT:        return "flat";
+    case NVAFX_MIC_PROFILE_FULL:        return "full";
+    case NVAFX_MIC_PROFILE_THIN:        return "thin";
+    case NVAFX_MIC_PROFILE_WARM:        return "warm";
+    default: return "unknown";
+  }
+}
+
+const char* MicProfileCharacter(int mic_profile_id) {
+  switch (mic_profile_id) {
+    case NVAFX_MIC_PROFILE_PASSTHROUGH: return "mic profile disabled";
+    case NVAFX_MIC_PROFILE_BRIGHT:      return "Crisp, articulate details.";
+    case NVAFX_MIC_PROFILE_VIBRANT:     return "Energetic, stylized character.";
+    case NVAFX_MIC_PROFILE_FLAT:        return "Transparent, natural sound.";
+    case NVAFX_MIC_PROFILE_FULL:        return "Rich, balanced presence.";
+    case NVAFX_MIC_PROFILE_THIN:        return "Lean, bass-reduced clarity.";
+    case NVAFX_MIC_PROFILE_WARM:        return "Smooth, low-end depth.";
+    default: return "";
+  }
+}
 #endif
 
 }  // namespace
@@ -115,12 +148,8 @@ const std::string GetErrorCodeString(NvAFX_Status status) {
       return "NVAFX_STATUS_LIBRARY_ERROR";
     case NVAFX_STATUS_OUT_OF_MEMORY:
       return "NVAFX_STATUS_OUT_OF_MEMORY";
-#if EFFECT_NVAFXVOICEFONTHIGHQUALITY || EFFECT_NVAFXVOICEFONTLOWLATENCY
-    case NVAFX_STATUS_REFERENCE_AUDIO_NOT_SET:
-      return "NVAFX_STATUS_REFERENCE_AUDIO_NOT_SET";
-#endif
     default:
-      return "NVAFX_STATUS_SUCCESS";
+      return "NVAFX_STATUS_UNKNOWN";
   }
 }
 
@@ -132,6 +161,16 @@ inline void LogError(const std::string& msg, NvAFX_Status status = NVAFX_STATUS_
   std::cerr << std::endl;
 }
 
+bool ValidateModelFile(const std::string& path, const char* description) {
+  const std::wstring wide_path = afx_sample::Utf8ToWide(path);
+  const DWORD attributes = GetFileAttributesW(wide_path.c_str());
+  if (path.empty() || attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+    LogError(std::string(description) + " does not exist or is not accessible: \"" + path + "\"");
+    return false;
+  }
+  return true;
+}
+
 void LogInfo(const std::string& msg, bool newline = true) {
   if (newline)
     std::cout << "[INFO] " << msg << std::endl;
@@ -139,26 +178,97 @@ void LogInfo(const std::string& msg, bool newline = true) {
     std::cout << "[INFO] " << msg << std::flush;
 }
 
+// Accumulates timing statistics for every NvAFX_* API call wrapped by
+// CHECK_STATUS_AND_RETURN / CHECK_STATUS so a per-API summary (in seconds)
+// can be printed at program exit.
+namespace ApiTimer {
+
+struct Stats {
+  double total_seconds = 0.0;
+  uint64_t count = 0;
+};
+
+inline std::unordered_map<std::string, Stats>& GetStats() {
+  static std::unordered_map<std::string, Stats> stats;
+  return stats;
+}
+
+inline std::vector<std::string>& GetOrder() {
+  static std::vector<std::string> order;
+  return order;
+}
+
+inline void Record(const char* call_expr, double duration_seconds) {
+  // Extract just the function name (text before the first '(') so the same
+  // API invoked from different call sites aggregates into a single bucket.
+  std::string name(call_expr);
+  const auto paren = name.find('(');
+  if (paren != std::string::npos) {
+    name.resize(paren);
+  }
+  auto& stats = GetStats();
+  auto it = stats.find(name);
+  if (it == stats.end()) {
+    it = stats.emplace(name, Stats{}).first;
+    GetOrder().push_back(std::move(name));
+  }
+  it->second.total_seconds += duration_seconds;
+  it->second.count += 1;
+}
+
+inline void PrintSummary() {
+  auto& stats = GetStats();
+  if (stats.empty()) return;
+
+  LogInfo("===== NvAFX API Call Timing Summary (secs) =====");
+  double grand_total = 0.0;
+  for (const auto& name : GetOrder()) {
+    const auto& s = stats.at(name);
+    const double avg = s.count > 0 ? (s.total_seconds / static_cast<double>(s.count)) : 0.0;
+    std::ostringstream oss;
+    oss << std::left << std::setw(40) << name
+        << " count=" << std::right << std::setw(8) << s.count
+        << " total=" << std::right << std::setw(12) << std::fixed << std::setprecision(6) << s.total_seconds << " secs"
+        << " avg=" << std::right << std::setw(12) << std::fixed << std::setprecision(6) << avg << " secs"
+        << " (" << std::right << std::setw(9) << std::fixed << std::setprecision(3) << (avg * 1000.0)
+        << " ms/call)";
+    LogInfo(oss.str());
+    grand_total += s.total_seconds;
+  }
+  std::ostringstream oss;
+  oss << "Total time across all NvAFX API calls: " << std::fixed << std::setprecision(6) << grand_total << " secs"
+      << " (" << std::fixed << std::setprecision(3) << (grand_total * 1000.0) << " ms)";
+  LogInfo(oss.str());
+  LogInfo("================================================");
+}
+
+}  // namespace ApiTimer
+
 // Macro for concise status checking
-#define CHECK_STATUS_AND_RETURN(call)                                             \
-  do {                                                                            \
-    NvAFX_Status s = (call);                                                      \
-    if (s != NVAFX_STATUS_SUCCESS) {                                              \
-      LogError(std::string(#call " failed with error ") + GetErrorCodeString(s)); \
-      return false;                                                               \
-    }                                                                             \
+#define CHECK_STATUS_AND_RETURN(call)                                                                       \
+  do {                                                                                                      \
+    const auto _api_start = std::chrono::high_resolution_clock::now();                                      \
+    NvAFX_Status s = (call);                                                                                \
+    const auto _api_end = std::chrono::high_resolution_clock::now();                                        \
+    ApiTimer::Record(#call, std::chrono::duration<double>(_api_end - _api_start).count());                  \
+    if (s != NVAFX_STATUS_SUCCESS) {                                                                        \
+      LogError(std::string(#call " failed with error ") + GetErrorCodeString(s));                           \
+      return false;                                                                                         \
+    }                                                                                                       \
   } while (0)
 
-#define CHECK_STATUS(call)                                              \
-  do {                                                                  \
-    NvAFX_Status s = (call);                                            \
-    if (s != NVAFX_STATUS_SUCCESS) {                                    \
-      LogInfo(std::string(#call " returned ") + GetErrorCodeString(s)); \
-    }                                                                   \
+#define CHECK_STATUS(call)                                                                                  \
+  do {                                                                                                      \
+    const auto _api_start = std::chrono::high_resolution_clock::now();                                      \
+    NvAFX_Status s = (call);                                                                                \
+    const auto _api_end = std::chrono::high_resolution_clock::now();                                        \
+    ApiTimer::Record(#call, std::chrono::duration<double>(_api_end - _api_start).count());                  \
+    if (s != NVAFX_STATUS_SUCCESS) {                                                                        \
+      LogInfo(std::string(#call " returned ") + GetErrorCodeString(s));                                     \
+    }                                                                                                       \
   } while (0)
 
 bool SplitPath(const std::string path, std::string& dirname, std::string& basename) {
-#ifdef _WIN32
   char drive_c[MAX_PATH];
   char dirname_c[MAX_PATH];
   char filename_c[MAX_PATH];
@@ -180,14 +290,9 @@ bool SplitPath(const std::string path, std::string& dirname, std::string& basena
   }
   basename.assign(filename_c);
   return true;
-#else
-  LogError("SplitPath failed with error " + std::to_string(result));
-  return false;
-#endif
 }
 
 bool SplitFileName(const std::string fileName, std::string& nameWithoutExtension, std::string& extension) {
-#ifdef _WIN32
   char filename_c[MAX_PATH];
   char ext_c[MAX_PATH];
   errno_t result =
@@ -200,10 +305,6 @@ bool SplitFileName(const std::string fileName, std::string& nameWithoutExtension
   nameWithoutExtension.assign(filename_c);
   extension.assign(ext_c);
   return true;
-#else
-  LogError("SplitFileName failed with error " + std::to_string(result));
-  return false;
-#endif
 }
 
 std::vector<std::string> GetList(const std::string& effect, const char delimiter = ',') {
@@ -234,10 +335,6 @@ class EffectsDemoApp {
   // inited from configuration
   bool real_time_ = false;
 
-#if EFFECT_NVAFXAEC
-  // for aec effect only
-  bool is_aec_ = false;
-#endif
 
 #if EFFECT_NVAFXDENOISER || EFFECT_NVAFXDEREVERBDENOISER
   // Inited from configuration
@@ -250,9 +347,10 @@ class EffectsDemoApp {
   // Effect Version
   unsigned int effect_version_ = 1;
 #endif
-#if EFFECT_NVAFXVOICEFONTHIGHQUALITY || EFFECT_NVAFXVOICEFONTLOWLATENCY
-  // for voice font effect only
-  bool is_voice_font_ = false;
+
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+  bool is_studio_voice_low_latency_ = false;
+  int mic_profile_id_ = NVAFX_MIC_PROFILE_PASSTHROUGH;
 #endif
 
   // Model Params
@@ -316,20 +414,6 @@ bool EffectsDemoApp::generate_output(const ConfigReader& config_reader, NvAFX_Ha
   }
   LogInfo("Input wav file: " + input_wav + " Total " + std::to_string(audio_data.size()) + " samples read");
 
-#if EFFECT_NVAFXAEC
-  std::vector<float> farend_audio_data;
-  int farend_audio_samples = 0;
-  if (is_aec_) {
-    std::string input_farend_wav = config_reader.GetConfigValue(kConfigFileInputFarEndVariable);
-    if (!ReadWavFile(input_farend_wav, input_sample_rate_, &farend_audio_data, num_samples_per_input_frame_,
-                     &farend_audio_samples)) {
-      LogError("Unable to read wav file: " + input_farend_wav);
-      return false;
-    }
-    LogInfo("Input wav file: " + input_farend_wav + " Total " + std::to_string(farend_audio_data.size()) +
-            " samples read");
-  }
-#endif
 
   std::string output_wav = config_reader.GetConfigValue(kConfigFileOutputVariable);
 
@@ -343,11 +427,19 @@ bool EffectsDemoApp::generate_output(const ConfigReader& config_reader, NvAFX_Ha
   }
 
   float frame_in_secs = static_cast<float>(num_samples_per_input_frame_) / static_cast<float>(input_sample_rate_);
-  float total_run_time = 0.f;
   float total_audio_duration = 0.f;
   float checkpoint = 0.1f;
   float expected_audio_duration = static_cast<float>(audio_data.size()) / static_cast<float>(input_sample_rate_);
   auto frame = std::make_unique<float[]>(num_samples_per_output_frame_);
+
+  // Snapshot the NvAFX_Run accumulator before the loop so we can compute this
+  // file's processing time as the delta against ApiTimer (single source of
+  // truth for NvAFX_Run timing).
+  const double run_total_secs_before = []() {
+    const auto& stats = ApiTimer::GetStats();
+    auto it = stats.find("NvAFX_Run");
+    return it == stats.end() ? 0.0 : it->second.total_seconds;
+  }();
 
   std::string progress_bar = "[          ] ";
   LogInfo("Processed: " + progress_bar + "0%\r", false);
@@ -355,28 +447,19 @@ bool EffectsDemoApp::generate_output(const ConfigReader& config_reader, NvAFX_Ha
 
   size_t final_audio_size = audio_data.size();
   size_t final_audio_samples = audio_samples;
-  // Taking the min size of farend and nearend if their sizes mismatch
-
-#if EFFECT_NVAFXAEC
-  if (is_aec_) {
-    if (audio_data.size() != farend_audio_data.size()) {
-      final_audio_size = std::min(audio_data.size(), farend_audio_data.size());
-      final_audio_samples = std::min(audio_samples, farend_audio_samples);
-    }
-  }
-#endif
 
   std::ofstream vad_result_dump_file;
 #if EFFECT_NVAFXDENOISER || EFFECT_NVAFXDEREVERBDENOISER
   if (vad_supported_) {
     std::time_t now = std::time(nullptr);
-    std::tm* localTime = std::localtime(&now);
+    std::tm local_time{};
+    localtime_s(&local_time, &now);
 
     std::ostringstream vadOutputFileNameStream;
-    vadOutputFileNameStream << output_wav_base_path.c_str() << std::put_time(localTime, "%Y%m%d_%H%M%S")
+    vadOutputFileNameStream << output_wav_base_path.c_str() << std::put_time(&local_time, "%Y%m%d_%H%M%S")
                             << "_Vad_Results_" << output_wav_name_without_extension.c_str() << ".txt";
     std::string filename = vadOutputFileNameStream.str();
-    vad_result_dump_file.open(filename, 'w');
+    vad_result_dump_file.open(afx_sample::Utf8ToWide(filename).c_str(), std::ios::out);
     if (!vad_result_dump_file.is_open()) {
       LogError("Failed to open file for dumping vad result values!");
     }
@@ -385,17 +468,9 @@ bool EffectsDemoApp::generate_output(const ConfigReader& config_reader, NvAFX_Ha
 
   // wav data is already padded to align to num_samples_per_frame by ReadWavFile()
   for (size_t offset = 0; offset < final_audio_size; offset += num_samples_per_input_frame_) {
-    auto start_tick = std::chrono::high_resolution_clock::now();
-#if EFFECT_NVAFXAEC
-    if (is_aec_) {
-      const float* input[2];
-      float* output[1];
-      input[0] = &audio_data.data()[offset];
-      input[1] = &farend_audio_data.data()[offset];
-      output[0] = frame.get();
-      CHECK_STATUS_AND_RETURN(NvAFX_Run(handle_, input, output, num_samples_per_input_frame_, num_input_channels_));
-    } else
-#endif
+    // Only needed for real-time pacing below; NvAFX_Run timing comes from ApiTimer.
+    std::chrono::high_resolution_clock::time_point start_tick;
+    if (real_time_) start_tick = std::chrono::high_resolution_clock::now();
     {
       const float* input[1];
       float* output[1];
@@ -413,8 +488,6 @@ bool EffectsDemoApp::generate_output(const ConfigReader& config_reader, NvAFX_Ha
     }
 #endif
 
-    auto run_end_tick = std::chrono::high_resolution_clock::now();
-    total_run_time += (std::chrono::duration<float>(run_end_tick - start_tick)).count();
     total_audio_duration += frame_in_secs;
 
     if ((total_audio_duration / expected_audio_duration) >= checkpoint) {
@@ -428,26 +501,48 @@ bool EffectsDemoApp::generate_output(const ConfigReader& config_reader, NvAFX_Ha
       checkpoint += 0.1f;
     }
 
-    if ((offset + num_samples_per_input_frame_) > final_audio_samples)
-      wav_write.writeChunk(frame.get(), (uint32_t)(final_audio_samples - offset) * sizeof(float));
-    else
-      wav_write.writeChunk(frame.get(), num_samples_per_output_frame_ * sizeof(float));
+    const uint32_t bytes_to_write =
+        (offset + num_samples_per_input_frame_) > final_audio_samples
+            ? static_cast<uint32_t>(final_audio_samples - offset) * sizeof(float)
+            : num_samples_per_output_frame_ * sizeof(float);
+    if (!wav_write.writeChunk(frame.get(), bytes_to_write)) {
+      LogError("Unable to write output wav file: " + output_wav);
+      return false;
+    }
 
     if (real_time_) {
       auto end_tick = std::chrono::high_resolution_clock::now();
       std::chrono::duration<float> elapsed = end_tick - start_tick;
       float sleep_time_secs = frame_in_secs - elapsed.count();
-      std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<int>(sleep_time_secs * 1000)));
+      if (sleep_time_secs > 0.0f) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<int>(sleep_time_secs * 1000)));
+      }
     }
   }
+
+  // Derive this file's NvAFX_Run total from ApiTimer (delta vs. the pre-loop
+  // snapshot) so there is exactly one timing source for NvAFX_Run.
+  const double run_total_secs_after = []() {
+    const auto& stats = ApiTimer::GetStats();
+    auto it = stats.find("NvAFX_Run");
+    return it == stats.end() ? 0.0 : it->second.total_seconds;
+  }();
+  const float total_run_time = static_cast<float>(run_total_secs_after - run_total_secs_before);
 
   std::ostringstream oss;
   oss << "Processing time " << total_run_time << " secs for " << total_audio_duration << " secs audio file (";
 
-  if (total_audio_duration != 0.0)
-    oss << (total_run_time / total_audio_duration) << " secs processing time per sec of audio)";
-  else
+  if (total_audio_duration != 0.0) {
+    const float ratio = total_run_time / total_audio_duration;
+    oss << ratio << " secs processing time per sec of audio";
+    if (ratio > 0.0f) {
+      oss << " => " << std::fixed << std::setprecision(2) << (1.0f / ratio) << "x real-time, "
+          << (ratio < 1.0f ? "faster" : "slower") << " than real-time";
+    }
+    oss << ")";
+  } else {
     oss << "N/A secs processing time per sec of audio)";
+  }
 
   LogInfo(oss.str());
 
@@ -463,7 +558,10 @@ bool EffectsDemoApp::generate_output(const ConfigReader& config_reader, NvAFX_Ha
   }
 #endif
 
-  wav_write.commitFile();
+  if (!wav_write.commitFile()) {
+    LogError("Unable to finalize output wav file: " + output_wav);
+    return false;
+  }
 
   LogInfo("Output wav file written. " + output_wav + " Total " + std::to_string(final_audio_samples) +
           " samples written");
@@ -485,12 +583,10 @@ bool EffectsDemoApp::validate_config(const ConfigReader& config_reader,
   }
   std::string effect = config_reader.GetConfigValue(kConfigEffectVariable);
 
-#if EFFECT_NVAFXAEC
-  if (effect == "aec") is_aec_ = true;
-#endif
 
-#if EFFECT_NVAFXVOICEFONTHIGHQUALITY || EFFECT_NVAFXVOICEFONTLOWLATENCY
-  if (effect == "voice_font_high_quality" || effect == "voice_font_low_latency") is_voice_font_ = true;
+
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+  if (effect == "studio_voice_low_latency") is_studio_voice_low_latency_ = true;
 #endif
 
   std::vector<std::string> effects = GetList(std::move(effect));
@@ -516,15 +612,32 @@ bool EffectsDemoApp::validate_config(const ConfigReader& config_reader,
     map[kConfigFileOutputSampleRateVariable] = GetList(std::move(output_sample_rate));
   }
 
-#if EFFECT_NVAFXVOICEFONTHIGHQUALITY || EFFECT_NVAFXVOICEFONTLOWLATENCY
 
-  if (is_voice_font_) {
-    if (config_reader.IsConfigValueAvailable(kConfigFileReferenceModelVariable) == false) {
-      LogError(std::string("No ") + kConfigFileReferenceModelVariable + " variable found");
-      return false;
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+  if (is_studio_voice_low_latency_) {
+    // Mic profiles are opt-in. Resolve mic_profile_id first so the mic profile
+    // (mic-profile) companion model is only required when the user actually
+    // requests a profile (-mp 0..5). Without -mp (or -mp -1) SVLL behaves
+    // exactly as before and never looks for / loads the mic profile model.
+    mic_profile_id_ = NVAFX_MIC_PROFILE_PASSTHROUGH;
+    if (config_reader.IsConfigValueAvailable(kConfigMicProfileIdVariable)) {
+      std::string mic_profile = config_reader.GetConfigValue(kConfigMicProfileIdVariable);
+      map[kConfigMicProfileIdVariable] = GetList(std::move(mic_profile));
+      mic_profile_id_ = static_cast<int>(std::strtol(map[kConfigMicProfileIdVariable][0].c_str(), nullptr, 10));
+      if (mic_profile_id_ < NVAFX_MIC_PROFILE_PASSTHROUGH || mic_profile_id_ > NVAFX_MIC_PROFILE_MAX) {
+        LogError(kConfigMicProfileIdVariable + std::string(" must be -1..5"));
+        return false;
+      }
     }
-    std::string reference_model = config_reader.GetConfigValue(kConfigFileReferenceModelVariable);
-    map[kConfigFileReferenceModelVariable] = GetList(std::move(reference_model));
+
+    if (mic_profile_id_ >= NVAFX_MIC_PROFILE_BRIGHT) {
+      if (config_reader.IsConfigValueAvailable(kConfigMicProfileModelVariable) == false) {
+        LogError(std::string("No ") + kConfigMicProfileModelVariable + " variable found");
+        return false;
+      }
+      std::string mic_profile_model = config_reader.GetConfigValue(kConfigMicProfileModelVariable);
+      map[kConfigMicProfileModelVariable] = GetList(std::move(mic_profile_model));
+    }
   }
 #endif
 
@@ -543,27 +656,7 @@ bool EffectsDemoApp::validate_config(const ConfigReader& config_reader,
   std::string output = config_reader.GetConfigValue(kConfigFileOutputVariable);
   map[kConfigFileOutputVariable] = GetList(std::move(output));
 
-#if EFFECT_NVAFXAEC
-  if (is_aec_) {
-    if (config_reader.IsConfigValueAvailable(kConfigFileInputFarEndVariable) == false) {
-      LogError(std::string("No ") + kConfigFileInputFarEndVariable + " variable found");
-      return false;
-    }
-    std::string input_farend = config_reader.GetConfigValue(kConfigFileInputFarEndVariable);
-    map[kConfigFileInputFarEndVariable] = GetList(std::move(input_farend));
-  }
-#endif
 
-#if EFFECT_NVAFXVOICEFONTHIGHQUALITY || EFFECT_NVAFXVOICEFONTLOWLATENCY
-  if (is_voice_font_) {
-    if (config_reader.IsConfigValueAvailable(kConfigFileReferenceVariable) == false) {
-      LogError(std::string("No ") + kConfigFileReferenceVariable + " variable found");
-      return false;
-    }
-    std::string reference = config_reader.GetConfigValue(kConfigFileReferenceVariable);
-    map[kConfigFileReferenceVariable] = GetList(std::move(reference));
-  }
-#endif
 
   std::string real_time;
   if (config_reader.GetConfigValue(kConfigFileRTVariable, &real_time) == false) {
@@ -608,8 +701,28 @@ bool EffectsDemoApp::validate_config(const ConfigReader& config_reader,
   }
   map[kConfigIntensityRatioVariable] = GetList(intensity_ratio);
 
+  const size_t num_models = map[kConfigFileModelVariable].size();
+  if (map[kConfigIntensityRatioVariable].size() != num_models) {
+    LogError(kConfigIntensityRatioVariable + std::string(" must have one value per model"));
+    return false;
+  }
+  if (num_models != 1 && num_models != 2) {
+    LogError(kConfigFileModelVariable + std::string(" must specify one model or a two-model chain"));
+    return false;
+  }
+  if (num_models == 2) {
+    if (map[kConfigFileInputSampleRateVariable].size() != num_models) {
+      LogError(kConfigFileInputSampleRateVariable + std::string(" must have one value per model"));
+      return false;
+    }
+    if (map[kConfigFileOutputSampleRateVariable].size() != num_models) {
+      LogError(kConfigFileOutputSampleRateVariable + std::string(" must have one value per model"));
+      return false;
+    }
+  }
+
   // Intensity Ratio Checking
-  for (int i = 0; i < map[kConfigFileModelVariable].size(); i++) {
+  for (size_t i = 0; i < num_models; i++) {
     float intensity_ratio_local = std::strtof(map[kConfigIntensityRatioVariable][i].c_str(), nullptr);
     intensity_ratio_ = intensity_ratio_local;
     if (intensity_ratio_local < 0.0f || intensity_ratio_local > 1.0f) {
@@ -617,6 +730,7 @@ bool EffectsDemoApp::validate_config(const ConfigReader& config_reader,
       return false;
     }
   }
+
   return true;
 }
 
@@ -656,8 +770,7 @@ bool EffectsDemoApp::chaining_run(const ConfigReader& config_reader,
        ChainedEffectConfig(NVAFX_CHAINED_EFFECT_DEREVERB_DENOISER_16k_SUPERRES_16k_TO_48k)},
       {"superres8kto16k_dereverb_denoiser16k",
        ChainedEffectConfig(NVAFX_CHAINED_EFFECT_SUPERRES_8k_TO_16k_DEREVERB_DENOISER_16k, false,
-                           "Capabilities of Room Echo Cancellation combined with Denoiser Version 1 Effect will be "
-                           "applied along with Superres Effect in Chain"
+                           "Capabilities of Denoiser Version 1 Effect will be applied along with Superres Effect in Chain"
                            )},
 #endif
 #if EFFECT_NVAFXDENOISER && EFFECT_NVAFXSPEAKERFOCUS
@@ -672,7 +785,7 @@ bool EffectsDemoApp::chaining_run(const ConfigReader& config_reader,
 #endif
   };
 
-  // Optimized lookup using find() with immediate dereference
+  // Optimized lookup using find() with an immediate iterator check
   const auto it = chained_effect_map.find(effect);
   if ((it == chained_effect_map.end())) {
     LogError("NvAFX_CreateChainedEffect() failed. Invalid Effect Value : " + effect);
@@ -702,12 +815,24 @@ bool EffectsDemoApp::chaining_run(const ConfigReader& config_reader,
 
   uint32_t input_sample_rate[2] = {(uint32_t)std::strtof(map[kConfigFileInputSampleRateVariable][0].c_str(), nullptr),
                                    (uint32_t)std::strtof(map[kConfigFileInputSampleRateVariable][1].c_str(), nullptr)};
-  CHECK_STATUS_AND_RETURN(NvAFX_SetU32List(chained_handle, NVAFX_PARAM_INPUT_SAMPLE_RATE, input_sample_rate,
-                                           (unsigned int)map[kConfigFileInputSampleRateVariable].size()));
-
   uint32_t output_sample_rate[2] = {
       (uint32_t)std::strtof(map[kConfigFileOutputSampleRateVariable][0].c_str(), nullptr),
       (uint32_t)std::strtof(map[kConfigFileOutputSampleRateVariable][1].c_str(), nullptr)};
+  for (size_t i = 0; i < 2; ++i) {
+    if (input_sample_rate[i] == 0 || output_sample_rate[i] == 0) {
+      LogError("Invalid sample rate for chained model " + std::to_string(i + 1) +
+               ". Input and output sample rates must be positive integers.");
+      return false;
+    }
+  }
+  if (output_sample_rate[0] != input_sample_rate[1]) {
+    LogError("Incompatible chained sample rates: model 1 output is " + std::to_string(output_sample_rate[0]) +
+             " Hz but model 2 input is " + std::to_string(input_sample_rate[1]) + " Hz.");
+    return false;
+  }
+  CHECK_STATUS_AND_RETURN(NvAFX_SetU32List(chained_handle, NVAFX_PARAM_INPUT_SAMPLE_RATE, input_sample_rate,
+                                           (unsigned int)map[kConfigFileInputSampleRateVariable].size()));
+
   CHECK_STATUS_AND_RETURN(NvAFX_SetU32List(chained_handle, NVAFX_PARAM_OUTPUT_SAMPLE_RATE, output_sample_rate,
                                            (unsigned int)map[kConfigFileOutputSampleRateVariable].size()));
 
@@ -735,6 +860,16 @@ bool EffectsDemoApp::chaining_run(const ConfigReader& config_reader,
   unsigned int output_sample_rate_local[2];
   CHECK_STATUS_AND_RETURN(
       NvAFX_GetU32List(chained_handle, NVAFX_PARAM_OUTPUT_SAMPLE_RATE, output_sample_rate_local, &size));
+
+  for (size_t i = 0; i < 2; ++i) {
+    if (input_sample_rate[i] != input_sample_rate_local[i] || output_sample_rate[i] != output_sample_rate_local[i]) {
+      LogError("Configured sample rates for chained model " + std::to_string(i + 1) + " (" +
+               std::to_string(input_sample_rate[i]) + " -> " + std::to_string(output_sample_rate[i]) +
+               " Hz) do not match the loaded model (" + std::to_string(input_sample_rate_local[i]) + " -> " +
+               std::to_string(output_sample_rate_local[i]) + " Hz).");
+      return false;
+    }
+  }
 
   unsigned int input_num_channels_local[2];
   CHECK_STATUS_AND_RETURN(
@@ -812,12 +947,8 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
 #endif
 #if EFFECT_NVAFXDEREVERBDENOISER
       {"dereverb_denoiser", EffectConfig(NVAFX_EFFECT_DEREVERB_DENOISER, false,
-                                         "Capabilities of Denoiser Version 1 are combined in this model along with "
-                                         "capabilities of Room Echo Cancellation Effect"
+                                         "Capabilities of Denoiser Version 1 are combined in this model"
                                          )},
-#endif
-#if EFFECT_NVAFXAEC
-      {"aec", EffectConfig(NVAFX_EFFECT_AEC)},
 #endif
 #if EFFECT_NVAFXSUPERRES
       {"superres", EffectConfig(NVAFX_EFFECT_SUPERRES)},
@@ -829,17 +960,11 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
       {"studio_voice_low_latency", EffectConfig(NVAFX_EFFECT_STUDIO_VOICE_LOW_LATENCY)},
 #endif
 #if EFFECT_NVAFXSPEAKERFOCUS
-      {"speaker_focus", EffectConfig(NVAFX_EFFECT_SPEAKER_FOCUS, true)},
-#endif
-#if EFFECT_NVAFXVOICEFONTHIGHQUALITY
-      {"voice_font_high_quality", EffectConfig(NVAFX_EFFECT_VOICE_FONT_HIGH_QUALITY, true)},
-#endif
-#if EFFECT_NVAFXVOICEFONTLOWLATENCY
-      {"voice_font_low_latency", EffectConfig(NVAFX_EFFECT_VOICE_FONT_LOW_LATENCY, true)},
+      {"speaker_focus", EffectConfig(NVAFX_EFFECT_SPEAKER_FOCUS)},
 #endif
   };
 
-  // Optimized lookup using find() with immediate dereference
+  // Optimized lookup using find() with an immediate iterator check
   const auto it = effect_map.find(effect);
   if ((it == effect_map.end())) {
     LogError("NvAFX_CreateEffect() failed. Invalid Effect Value : " + effect);
@@ -870,25 +995,42 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
   }*/
 
   std::string model_file = config_reader.GetConfigValue(kConfigFileModelVariable);
+  if (!ValidateModelFile(model_file, "Model file")) return false;
   CHECK_STATUS_AND_RETURN(NvAFX_SetString(handle, NVAFX_PARAM_MODEL_PATH, model_file.c_str()));
 
-#if EFFECT_NVAFXVOICEFONTHIGHQUALITY || EFFECT_NVAFXVOICEFONTLOWLATENCY
-  if (is_voice_font_) {
-    std::string reference_model_file = config_reader.GetConfigValue(kConfigFileReferenceModelVariable);
-    CHECK_STATUS_AND_RETURN(NvAFX_SetString(handle, NVAFX_PARAM_REFERENCE_MODEL_PATH, reference_model_file.c_str()));
+
+#if defined(_M_ARM64)
+  unsigned int model_cache_mode = 0;
+  CHECK_STATUS_AND_RETURN(NvAFX_SetU32(handle, NVAFX_MODEL_CACHE_MODE, model_cache_mode));
+
+  std::string model_cache_directory = "";
+  CHECK_STATUS_AND_RETURN(NvAFX_SetString(handle, NVAFX_MODEL_CACHE_DIRECTORY, model_cache_directory.c_str()));
+#endif
+
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+  if (is_studio_voice_low_latency_ && mic_profile_id_ >= NVAFX_MIC_PROFILE_BRIGHT) {
+    std::string mic_profile_model_file = config_reader.GetConfigValue(kConfigMicProfileModelVariable);
+    if (!ValidateModelFile(mic_profile_model_file, "Microphone profile model file")) return false;
+    CHECK_STATUS_AND_RETURN(NvAFX_SetString(handle, NVAFX_PARAM_MIC_PROFILE_MODEL, mic_profile_model_file.c_str()));
   }
 #endif
-  input_sample_rate_ =
+  const uint32_t requested_input_sample_rate =
       (uint32_t)std::strtof(config_reader.GetConfigValue(kConfigFileInputSampleRateVariable).c_str(), nullptr);
-  if (input_sample_rate_) {
-    CHECK_STATUS_AND_RETURN(NvAFX_SetU32(handle, NVAFX_PARAM_INPUT_SAMPLE_RATE, input_sample_rate_));
+  if (requested_input_sample_rate == 0) {
+    LogError("Invalid input_sample_rate. Expected a positive integer value in Hz.");
+    return false;
   }
+  input_sample_rate_ = requested_input_sample_rate;
+  CHECK_STATUS_AND_RETURN(NvAFX_SetU32(handle, NVAFX_PARAM_INPUT_SAMPLE_RATE, input_sample_rate_));
 
-  output_sample_rate_ =
+  const uint32_t requested_output_sample_rate =
       (uint32_t)std::strtof(config_reader.GetConfigValue(kConfigFileOutputSampleRateVariable).c_str(), nullptr);
-  if (output_sample_rate_) {
-    CHECK_STATUS_AND_RETURN(NvAFX_SetU32(handle, NVAFX_PARAM_OUTPUT_SAMPLE_RATE, output_sample_rate_));
+  if (requested_output_sample_rate == 0) {
+    LogError("Invalid output_sample_rate. Expected a positive integer value in Hz.");
+    return false;
   }
+  output_sample_rate_ = requested_output_sample_rate;
+  CHECK_STATUS_AND_RETURN(NvAFX_SetU32(handle, NVAFX_PARAM_OUTPUT_SAMPLE_RATE, output_sample_rate_));
 #if EFFECT_NVAFXDENOISER
   const std::set<std::string> kEffectVersionSupportedEffects = {"denoiser"};
   effect_version_supported_ = (kEffectVersionSupportedEffects.find(effect) != kEffectVersionSupportedEffects.end()) &&
@@ -916,7 +1058,11 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
 
   // Another option could be to use cudaGetDeviceCount for num
   int num_supported_devices = 0;
+  auto _probe_start = std::chrono::high_resolution_clock::now();
   NvAFX_Status status = NvAFX_GetSupportedDevices(handle, &num_supported_devices, nullptr);
+  auto _probe_end = std::chrono::high_resolution_clock::now();
+  ApiTimer::Record("NvAFX_GetSupportedDevices",
+                   std::chrono::duration<double>(_probe_end - _probe_start).count());
   if (status != NVAFX_STATUS_OUTPUT_BUFFER_TOO_SMALL) {
     LogInfo("Could not get number of supported devices with error: " + GetErrorCodeString(status));
     return false;
@@ -927,14 +1073,17 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
   std::vector<int> ret(num_supported_devices);
   CHECK_STATUS_AND_RETURN(NvAFX_GetSupportedDevices(handle, &num_supported_devices, ret.data()));
 
-  LogInfo("Devices supported (sorted by preference)");
+  LogInfo("Devices supported (sorted by priority)");
   for (int device : ret) {
     LogInfo("- " + std::to_string(device));
   }
 
   unsigned int list_size = 0;
   std::vector<unsigned int> supported_list;
+  _probe_start = std::chrono::high_resolution_clock::now();
   status = NvAFX_GetU32List(handle, NVAFX_PARAM_SUPPORTED_NUM_SAMPLES_PER_FRAME, supported_list.data(), &list_size);
+  _probe_end = std::chrono::high_resolution_clock::now();
+  ApiTimer::Record("NvAFX_GetU32List", std::chrono::duration<double>(_probe_end - _probe_start).count());
   if (status != NVAFX_STATUS_OUTPUT_BUFFER_TOO_SMALL) {
     LogInfo("NvAFX_GetU32List(NVAFX_PARAM_SUPPORTED_NUM_SAMPLES_PER_FRAME) failed.: " + GetErrorCodeString(status));
     return false;
@@ -953,37 +1102,28 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
   CHECK_STATUS_AND_RETURN(NvAFX_Load(handle));
   LogInfo("Done");
 
-#if EFFECT_NVAFXVOICEFONTHIGHQUALITY || EFFECT_NVAFXVOICEFONTLOWLATENCY
-  if (is_voice_font_) {
-    unsigned int reference_num_samples_per_input_frame = 0;
-    CHECK_STATUS_AND_RETURN(NvAFX_GetU32(handle, NVAFX_PARAM_REFERENCE_NUM_SAMPLES_PER_INPUT_FRAME,
-                                         &reference_num_samples_per_input_frame));
-
-    std::string reference_wav = config_reader.GetConfigValue(kConfigFileReferenceVariable);
-    std::vector<float> reference_audio_data;
-    int reference_audio_samples = 0;
-    if (!ReadWavFile(reference_wav, input_sample_rate_, &reference_audio_data, reference_num_samples_per_input_frame,
-                     &reference_audio_samples)) {
-      LogError("Unable to read wav file: " + reference_wav);
-      return false;
-    }
-    LogInfo("Reference wav file: " + reference_wav);
-    LogInfo("Total " + std::to_string(reference_audio_data.size()) + " samples read");
-
-    CHECK_STATUS(NvAFX_SetFloatList(handle, NVAFX_PARAM_REFERENCE_AUDIO, reference_audio_data.data(),
-                                    (unsigned int)reference_audio_data.size()));
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+  if (is_studio_voice_low_latency_ && mic_profile_id_ >= NVAFX_MIC_PROFILE_BRIGHT) {
+    CHECK_STATUS_AND_RETURN(
+        NvAFX_SetU32(handle, NVAFX_PARAM_MIC_PROFILE_ID, static_cast<unsigned int>(mic_profile_id_)));
   }
 #endif
 
   CHECK_STATUS_AND_RETURN(NvAFX_GetU32(handle, NVAFX_PARAM_INPUT_SAMPLE_RATE, &input_sample_rate_));
   CHECK_STATUS_AND_RETURN(NvAFX_GetU32(handle, NVAFX_PARAM_OUTPUT_SAMPLE_RATE, &output_sample_rate_));
+  if (requested_input_sample_rate != input_sample_rate_ || requested_output_sample_rate != output_sample_rate_) {
+    LogError("Configured sample rates (" + std::to_string(requested_input_sample_rate) + " -> " +
+             std::to_string(requested_output_sample_rate) + " Hz) do not match the loaded model (" +
+             std::to_string(input_sample_rate_) + " -> " + std::to_string(output_sample_rate_) + " Hz).");
+    return false;
+  }
   CHECK_STATUS_AND_RETURN(NvAFX_GetU32(handle, NVAFX_PARAM_NUM_INPUT_CHANNELS, &num_input_channels_));
   CHECK_STATUS_AND_RETURN(NvAFX_GetU32(handle, NVAFX_PARAM_NUM_OUTPUT_CHANNELS, &num_output_channels_));
   CHECK_STATUS_AND_RETURN(NvAFX_GetU32(handle, NVAFX_PARAM_NUM_SAMPLES_PER_INPUT_FRAME, &num_samples_per_input_frame_));
   CHECK_STATUS_AND_RETURN(
       NvAFX_GetU32(handle, NVAFX_PARAM_NUM_SAMPLES_PER_OUTPUT_FRAME, &num_samples_per_output_frame_));
 
-  // VAD is supported only for denoiser and dereverb_denoiser eeffect
+  // VAD is supported only for denoiser and dereverb_denoiser effect
   unsigned vad_enabled_local = 0;
   if (effect == "denoiser" || effect == "dereverb_denoiser") {
     CHECK_STATUS(NvAFX_GetU32(handle, NVAFX_PARAM_ENABLE_VAD, &vad_enabled_local));
@@ -1000,6 +1140,20 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
   LogInfo("  - Output Samples per frame   : " + std::to_string(num_samples_per_output_frame_));
   LogInfo("  - Intensity Ratio            : " + std::to_string(intensity_ratio_local));
   LogInfo("  - Enable VAD                 : " + std::to_string(vad_enabled_local));
+
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+  if (is_studio_voice_low_latency_ && mic_profile_id_ >= NVAFX_MIC_PROFILE_BRIGHT) {
+    char mic_profile_model_local[1024] = {};
+    unsigned int mic_profile_local = 0;
+    CHECK_STATUS(NvAFX_GetString(handle, NVAFX_PARAM_MIC_PROFILE_MODEL, mic_profile_model_local,
+                                 static_cast<int>(sizeof(mic_profile_model_local))));
+    CHECK_STATUS(NvAFX_GetU32(handle, NVAFX_PARAM_MIC_PROFILE_ID, &mic_profile_local));
+    LogInfo("  - Mic Profile Model          : " + std::string(mic_profile_model_local));
+    const int mic_profile_signed = static_cast<int>(mic_profile_local);
+    LogInfo("  - Mic Profile ID             : " + std::to_string(mic_profile_signed) + " (" +
+            MicProfileLabel(mic_profile_signed) + " - " + MicProfileCharacter(mic_profile_signed) + ")");
+  }
+#endif
 
 #if EFFECT_NVAFXDENOISER
   if (effect_version_supported_) LogInfo(" Effect Version : " + std::to_string(effect_version_));
@@ -1043,23 +1197,40 @@ void ParseCommandLine(int argc, char* argv[], std::string* config_file) {
 }
 
 int main(int argc, char* argv[]) {
+  // Rebuild argv as UTF-8 so Unicode command-line paths survive on Windows,
+  // where the ANSI argv would otherwise mangle non-ASCII characters.
+  int w_argc = 0;
+  LPWSTR* w_argv = CommandLineToArgvW(GetCommandLineW(), &w_argc);
+  std::vector<std::string> utf8_args;
+  std::vector<char*> utf8_argv;
+  if (w_argv != nullptr) {
+    utf8_args.reserve(w_argc);
+    for (int i = 0; i < w_argc; ++i) utf8_args.push_back(afx_sample::WideToUtf8(w_argv[i]));
+    LocalFree(w_argv);
+    utf8_argv.reserve(static_cast<size_t>(w_argc) + 1);
+    for (auto& a : utf8_args) utf8_argv.push_back(a.empty() ? const_cast<char*>("") : &a[0]);
+    utf8_argv.push_back(nullptr);
+    argc = w_argc;
+    argv = utf8_argv.data();
+  }
   std::string config_file;
+  int exit_code = EXIT_SUCCESS;
   try {
     ParseCommandLine(argc, argv, &config_file);
 
     ConfigReader config_reader;
     if (config_reader.Load(config_file) == false) {
       LogError("Config file load failed");
-      return -1;
+      ApiTimer::PrintSummary();
+      return EXIT_FAILURE;
     }
     std::unordered_map<std::string, std::vector<std::string>> effectConfigMap;
     EffectsDemoApp app;
-    if (app.run(config_reader, effectConfigMap))
-      return 0;
-    else
-      return -1;
+    exit_code = app.run(config_reader, effectConfigMap) ? EXIT_SUCCESS : EXIT_FAILURE;
   } catch (const std::exception& e) {
     LogError("Exception Caught : " + std::string(e.what()));
+    exit_code = EXIT_FAILURE;
   }
-  return 0;
+  ApiTimer::PrintSummary();
+  return exit_code;
 }
