@@ -29,7 +29,7 @@ The SDK is supported on NVIDIA GPUs with Tensor Cores.
 * CMake: v3.10 or later
 * NVIDIA Graphics Driver for Windows:
   * x86/x64: 520.46 or later
-  * ARM64 (N1X): 615.15 or later
+  * ARM64 (N1X): 616.41 or later
 
 ##  NVIDIA Branding Guidelines
 
