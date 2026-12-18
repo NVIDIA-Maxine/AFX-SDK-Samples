@@ -2,6 +2,7 @@
 setlocal EnableExtensions EnableDelayedExpansion
 set "exit_code=0"
 set "overall_exit=0"
+set "svll_embedded_base_model="
 
 REM Help must be side-effect-free: do not inspect the SDK, GPU, models, or files.
 if /i "%~1"=="-h" goto show_help
@@ -301,8 +302,10 @@ if "%vad_was_set%"=="0" if "%enable_vad%"=="0" (
 if "%enable_vad%"=="1" (
 	if not "%effect%"=="denoiser" (
 		if not "%effect%"=="dereverb_denoiser" (
-			set "enable_vad=0"
-			echo [INFO] Argument -vad/--enable_vad is only supported for denoiser and dereverb_denoiser effects. Default value will be used: !enable_vad!
+			if not "%effect%"=="studio_voice_low_latency" (
+				set "enable_vad=0"
+				echo [INFO] VAD is only supported for denoiser, dereverb_denoiser, and studio_voice_low_latency effects. Default value will be used: !enable_vad!
+			)
 		)
 	)
 )
@@ -421,6 +424,11 @@ set "model_prefix=%base_model_path%\%architecture%"
 @rem Generate model file name
 if %effect%==superres (
 	set model_file=%model_prefix%\%effect%_%input_sample_rate%to%output_sample_rate%.trtpkg
+) else if %effect%==studio_voice_low_latency (
+	if "%is_arm64%"=="true" set "svll_embedded_base_model=1"
+	set model_file=%model_prefix%\%effect%_%input_sample_rate%.trtpkg
+	if "%enable_vad%"=="1" set ena_vad_model_file=%model_prefix%\studio_voice_ena_vad_48k.trtpkg
+	if !mic_profile_id! GEQ 0 set mic_profile_model_file=%model_prefix%\studio_voice_mic_profiles_48k.trtpkg
 ) else if %effect%==denoiser (
 	if %effect_version%==2 (
 		set model_file=%model_prefix%\%effect%_v2_%input_sample_rate%.trtpkg
@@ -429,11 +437,6 @@ if %effect%==superres (
 	)
 ) else (
 	set model_file=%model_prefix%\%effect%_%input_sample_rate%.trtpkg
-)
-
-@rem mic profile companion model for studio_voice_low_latency
-if %effect%==studio_voice_low_latency (
-	if !mic_profile_id! GEQ 0 set mic_profile_model_file=%model_prefix%\studio_voice_mic_profiles_48k.trtpkg
 )
 
 if %input_sample_rate%==16k (
@@ -455,12 +458,15 @@ if not [%effect_2%]==[] goto chaining
 
 @rem Set input folder
 set input_folder=..\input_files\%effect%\%input_sample_rate%
+if /i "%effect%"=="studio_voice_low_latency" if "%enable_vad%"=="0" set input_folder=%input_folder%\default
 
 @rem Generate output folder
 if /i "%effect%"=="superres" (
     set "output_folder=..\output_files\%effect%\%input_sample_rate%to%output_sample_rate%"
 ) else if /i "%effect%"=="denoiser" (
     set "output_folder=..\output_files\%effect%_v%effect_version%\%output_sample_rate%"
+) else if /i "%effect%"=="studio_voice_low_latency" (
+    set "output_folder=..\output_files\%effect%\%output_sample_rate%\vad%enable_vad%"
 ) else (
     set "output_folder=..\output_files\%effect%\%output_sample_rate%"
 )
@@ -480,11 +486,13 @@ echo   GPU Architecture    : %architecture%
 echo   Effect              : %effect%
 echo   Input Sample Rate   : %input_sample_rate_extended%
 echo   Output Sample Rate  : %output_sample_rate_extended%
-echo   Model File          : %model_file%
+if not defined svll_embedded_base_model echo   Model File          : %model_file%
 echo   Intensity Ratio     : %intensity_ratio%
 echo   Effect Version      : %effect_version%
 echo   Real Time           : %real_time%
 echo   Enable VAD          : %enable_vad%
+if /i "%effect%"=="studio_voice_low_latency" if "%enable_vad%"=="1" echo   ENA VAD Model      : %ena_vad_model_file%
+if defined svll_embedded_base_model echo   Base SVLL model     : Embedded in the N1X feature DLL
 if /i "%effect%"=="studio_voice_low_latency" if !mic_profile_id! GEQ 0 (
 	echo   Mic Profile Model   : !mic_profile_model_file!
 	echo   Mic Profile ID      : !mic_profile_id!  ^(!mic_profile_label! - !mic_profile_char!^)
@@ -498,6 +506,48 @@ echo.
 :: ============================================================
 :: Start Effect Handling
 :: ============================================================
+@rem Handle multi-input effects.
+set "run_paired_input=0"
+if %effect%==studio_voice_low_latency if "%enable_vad%"=="1" set "run_paired_input=1"
+if "%run_paired_input%"=="1" (
+	set nearend_count=0
+	for %%C in ("%input_folder%\nearend\*.wav") do if exist "%%~fC" (
+		set /A nearend_count+=1
+		set "C[!nearend_count!]=%%~fC"
+	)
+	if !nearend_count! EQU 0 (
+		echo [ERROR] No nearend WAV files found in "%input_folder%\nearend"
+		goto run_failed
+	)
+	set "i=!nearend_count!"
+
+	for /l %%a in (1,1,!i!) do (
+		for %%N in ("!C[%%a]!") do set "reference_file=%input_folder%\farend\%%~nxN"
+		if not exist "!reference_file!" (
+			echo [INFO] No matching far-end reference for "!C[%%a]!"; using silence.
+		)
+		for /F "delims=" %%i in ("!C[%%a]!") do (
+			echo effect %effect%
+			echo input_sample_rate %input_sample_rate_extended%
+			echo output_sample_rate %output_sample_rate_extended%
+			if not defined svll_embedded_base_model echo model %model_file%
+			echo input_wav !C[%%a]!
+			if exist "!reference_file!" echo input_farend_wav !reference_file!
+			echo output_wav %output_folder%\%%~ni_%intensity_ratio%_%enable_vad%_OUT.wav
+			echo real_time %real_time%
+			echo intensity_ratio %intensity_ratio%
+			echo enable_vad %enable_vad%
+			if /i "%effect%"=="studio_voice_low_latency" echo ena_vad_model %ena_vad_model_file%
+			if /i "%effect%"=="studio_voice_low_latency" echo mic_profile_id %mic_profile_id%
+		) > _tmp_config.txt
+		if /i "%effect%"=="studio_voice_low_latency" if !mic_profile_id! GEQ 0 echo mic_profile_model !mic_profile_model_file!>>_tmp_config.txt
+		call :run_demo "_tmp_config.txt"
+		if errorlevel 1 goto run_failed
+	)
+	goto done
+)
+
+:after_multi_input_effects
 if /i "%effect%"=="studio_voice_low_latency" (
 	call :ensure_wav_files "%input_folder%" || goto run_failed
 	echo [INFO] Batch scope: every WAV file in "%input_folder%" will be processed.
@@ -507,7 +557,7 @@ if /i "%effect%"=="studio_voice_low_latency" (
 			echo effect %effect%
 			echo input_sample_rate %input_sample_rate_extended%
 			echo output_sample_rate %output_sample_rate_extended%
-			echo model %model_file%
+			if not defined svll_embedded_base_model echo model %model_file%
 			echo input_wav %%v
 			echo output_wav %output_folder%\%%~ni_mp!mic_profile_id!-!mic_profile_label!_OUT.wav
 			echo real_time %real_time%
@@ -518,12 +568,7 @@ if /i "%effect%"=="studio_voice_low_latency" (
 		) > _tmp_config.txt
 		if !mic_profile_id! GEQ 0 echo mic_profile_model !mic_profile_model_file!>>_tmp_config.txt
 		call :run_demo "_tmp_config.txt"
-		set "child_exit=!errorlevel!"
-		if not "!child_exit!"=="0" (
-			set "overall_exit=!child_exit!"
-			echo [ERROR] Processing failed for input "%%v".
-			goto run_failed
-		)
+		if errorlevel 1 goto run_failed
 	)
 
 	goto done
@@ -538,7 +583,7 @@ for %%v in (%input_folder%\*.wav) do (
 		echo effect %effect%
 		echo input_sample_rate %input_sample_rate_extended%
 		echo output_sample_rate %output_sample_rate_extended%
-		echo model %model_file%
+		if not defined svll_embedded_base_model echo model %model_file%
 		echo input_wav %%v
 		echo output_wav %output_folder%\%%~ni_%intensity_ratio%_%enable_vad%_OUT.wav
 		echo real_time %real_time%
@@ -548,12 +593,7 @@ for %%v in (%input_folder%\*.wav) do (
 	) > _tmp_config.txt
 
 	call :run_demo "_tmp_config.txt"
-	set "child_exit=!errorlevel!"
-	if not "!child_exit!"=="0" (
-		set "overall_exit=!child_exit!"
-		echo [ERROR] Processing failed for input "%%v".
-		goto run_failed
-	)
+	if errorlevel 1 goto run_failed
 )
 
 goto done
@@ -709,12 +749,7 @@ for %%v in (%input_folder%\*.wav) do (
 		) > _tmp_config.txt
 
 		call :run_demo "_tmp_config.txt"
-		set "child_exit=!errorlevel!"
-		if not "!child_exit!"=="0" (
-			set "overall_exit=!child_exit!"
-			echo [ERROR] Processing failed for input "%%v".
-			goto run_failed
-		)
+		if errorlevel 1 goto run_failed
 )
 
 goto done
@@ -793,7 +828,7 @@ echo   input_sr     : Input sample rate (8k / 16k / 48k)
 echo   output_sr    : Output sample rate (16k / 48k)
 echo   intensity_ratio : Intensity ratio (0.0 to 1.0)
 echo   effect_version : Effect version (1 / 2 . Only valid for denoiser effect)
-echo   enable_vad : Enable VAD (0 / 1)
+echo   enable_vad : Enable VAD (0 / 1). SVLL value 1 enables Echo Noise Aware VAD and uses paired nearend/farend WAVs.
 echo   mic_profile_id : SVLL only - mic profile selector (-mp). See table below.
 echo.
 echo ---------------------------------------------------------------
@@ -818,6 +853,7 @@ echo   run_effects_demo.bat -g blackwell -e superres                  -isr 16k -
 echo   run_effects_demo.bat -g blackwell -e studio_voice_high_quality -isr 16k -osr 16k -ir 1.0 -ev 1 -vad 0
 echo   run_effects_demo.bat -g blackwell -e studio_voice_high_quality -isr 48k -osr 48k -ir 1.0 -ev 1 -vad 0
 echo   run_effects_demo.bat -g blackwell -e studio_voice_low_latency  -isr 48k -osr 48k -ir 1.0 -ev 1 -vad 0
+echo   run_effects_demo.bat -g blackwell -e studio_voice_low_latency  -isr 48k -osr 48k -ir 1.0 -ev 1 -vad 1
 echo   run_effects_demo.bat -g blackwell -e studio_voice_low_latency  -isr 48k -osr 48k -ir 1.0 -mp 0
 echo   run_effects_demo.bat -g blackwell -e studio_voice_low_latency  -isr 48k -osr 48k -ir 1.0 -mp 3
 echo   run_effects_demo.bat -g blackwell -e speaker_focus             -isr 16k -osr 16k -ir 1.0 -ev 1 -vad 0
@@ -873,11 +909,15 @@ echo   run_effects_demo.bat [-g ^<architecture^>] -e ^<effect_1^> -isr ^<in_sr_1
 echo   run_effects_demo.bat -h ^| --help
 echo.
 echo Effects:
-echo   denoiser, dereverb, dereverb_denoiser, superres,
-echo   studio_voice_high_quality, studio_voice_low_latency, speaker_focus
+echo   denoiser, dereverb, dereverb_denoiser, superres, speaker_focus,
+echo   studio_voice_high_quality, studio_voice_low_latency,
 echo.
 echo Rates:
 echo   Input: 8k, 16k, or 48k; output: 16k or 48k as supported by the effect.
+echo.
+echo Studio Voice Low Latency input layout:
+echo   -vad 0 reads input_files\studio_voice_low_latency\48k\default\*.wav.
+echo   -vad 1 uses nearend WAVs with optional same-named farend references; missing reference uses silence.
 echo.
 echo GPU architecture:
 echo   x64: turing, ampere, ada, or blackwell. NVIDIA N1X/ARM64 auto-selects blackwell.

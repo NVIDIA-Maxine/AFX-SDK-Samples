@@ -19,7 +19,7 @@
 # FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 # DEALINGS IN THE SOFTWARE.
 
-cmake_minimum_required(VERSION 3.10.0)
+cmake_minimum_required(VERSION 3.13.0)
 
 project(effects_demo LANGUAGES CXX)
 
@@ -42,7 +42,7 @@ target_include_directories(effects_demo PUBLIC ${AFX_SDK_ROOT}/features)
 target_include_directories(effects_demo PUBLIC ${AFX_SDK_ROOT}/lib)
 
 target_link_libraries(effects_demo PUBLIC
-	NVAudioEffects
+	NvAudioEffectsSampleApps
 )
 
 add_custom_command(TARGET effects_demo POST_BUILD
@@ -58,6 +58,27 @@ add_custom_command(TARGET effects_demo POST_BUILD
         -P "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/NormalizeWindowsBatch.cmake"
     VERBATIM)
 	
+# Keep incremental sample builds free of the superseded SVLL WAV names without
+# removing other effects or user-provided input files.
+foreach(legacy_input
+    studio_voice_48k.wav
+    default/01_foreground_and_farend.wav
+    default/02_first_utterance_and_farend.wav
+    default/03_quiet_local_male.wav
+    nearend/03_quiet_local_male.wav
+    farend/03_quiet_local_male.wav
+    nearend/02_first_utterance_and_farend.wav
+    farend/02_first_utterance_and_farend.wav
+    nearend/svr_00001.wav
+    nearend/svr_00002.wav
+    farend/svr_00001.wav
+    farend/svr_00002.wav)
+    add_custom_command(TARGET effects_demo POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E remove -f
+            "$<TARGET_FILE_DIR:effects_demo>/input_files/studio_voice_low_latency/48k/${legacy_input}"
+        VERBATIM)
+endforeach()
+
 add_custom_command(TARGET effects_demo POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
 	${CMAKE_CURRENT_SOURCE_DIR}/input_files $<TARGET_FILE_DIR:effects_demo>/input_files)
@@ -67,7 +88,8 @@ file(TO_NATIVE_PATH "${AFX_SDK_ROOT}/bin/external/cuda/bin" CUDA_PATH_STR)
 file(TO_NATIVE_PATH "${AFX_SDK_ROOT}/bin/external/nvtrt/bin" NVTRT_PATH_STR)
 file(TO_NATIVE_PATH "${AFX_SDK_ROOT}/bin/external/openssl/bin" OPENSSL_PATH_STR)
 file(TO_NATIVE_PATH "${AFX_SDK_ROOT}/bin" AFXSDK_PATH_STR)
-set(PATH_STR "PATH=%PATH%" ${CUDA_PATH_STR} ${NVTRT_PATH_STR} ${OPENSSL_PATH_STR} ${AFXSDK_PATH_STR})
+# Prefer the selected SDK over any older installation already on PATH.
+set(PATH_STR "PATH=${AFXSDK_PATH_STR};${CUDA_PATH_STR};${NVTRT_PATH_STR};${OPENSSL_PATH_STR};%PATH%\nAFX_SDK_ROOT=${AFX_SDK_ROOT_NATIVE}")
 set_target_properties(effects_demo PROPERTIES 
 	FOLDER SampleApps 
 	VS_DEBUGGER_ENVIRONMENT "${PATH_STR}"

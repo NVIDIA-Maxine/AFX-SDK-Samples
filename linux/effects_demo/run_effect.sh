@@ -62,22 +62,22 @@ declare -A supported_effects=( ["denoiser"]="16 48"
 supported_effects_list=$(IFS=/; printf "%s" "${!supported_effects[*]}")
 
 while [[ "$#" -gt 0 ]]; do
-    args+=($1)
+    args+=("$1")
     case $1 in
-        -e|--effect) effect="$2"; args+=($2); shift ;;
-        -m|--effect_version) effect_version="$2"; args+=($2); shift ;;
-        -g|--gpu) gpu="$2"; args+=($2); shift ;;
-        -u|--ulimit) ulimit_val="$2"; args+=($2); shift ;;
-        -s|--sample_rate) sample_rate="$2"; args+=($2); shift ;;
-        -o|--output_sample_rate) output_sample_rate="$2"; args+=($2); shift ;;
-        -b|--batch_size) batch_size="$2"; args+=($2); shift ;;
-        -c|--cfg-file) cfg_file="$2"; args+=($2); shift;;
+        -e|--effect) effect="$2"; args+=("$2"); shift ;;
+        -m|--effect_version) effect_version="$2"; args+=("$2"); shift ;;
+        -g|--gpu) gpu="$2"; args+=("$2"); shift ;;
+        -u|--ulimit) ulimit_val="$2"; args+=("$2"); shift ;;
+        -s|--sample_rate) sample_rate="$2"; args+=("$2"); shift ;;
+        -o|--output_sample_rate) output_sample_rate="$2"; args+=("$2"); shift ;;
+        -b|--batch_size) batch_size="$2"; args+=("$2"); shift ;;
+        -c|--cfg-file) cfg_file="$2"; args+=("$2"); shift;;
         -r|--reset) multi_input="0,1,2,3,4" reset="reset 2 3 5";;
-        -f|--frame_size) frame_size="$2"; args+=($2); shift;;
+        -f|--frame_size) frame_size="$2"; args+=("$2"); shift;;
         -v|--enable_vad) enable_vad=1;;
         -i|--input_file) input_file="$2"; unset 'args[${#args[@]}-1]'; shift;;
-        -p|--mic_profile) mic_profile="$2"; args+=($2); shift ;;
-        -n|--no-build) build_sample=-;;
+        -p|--mic_profile) mic_profile="$2"; args+=("$2"); shift ;;
+        -n|--no-build) build_sample=0;;
         -h|--help) echo -e "-g, --gpu : $gpu_list [default=t4]"
                    echo -e "-e, --effect : effect to use: $supported_effects_list [default=denoiser]"
                    echo -e "-m, --effect_version : Specify Effect Version. Supported 1/2 (Denoiser only). [default=1]"
@@ -96,6 +96,13 @@ while [[ "$#" -gt 0 ]]; do
     esac
     shift
 done
+
+if [[ "$effect" == "studio_voice_low_latency" && "$enable_vad" == 1 ]]; then
+  if [[ "$sample_rate" != 48 || "$batch_size" != 1 ]]; then
+    echo "Error: ENA VAD requires Studio Voice Low Latency, -v, sample rate 48 and batch size 1"
+    exit 1
+  fi
+fi
 
 if [ "$build_sample" -eq 1 ]; then
     ./build.sh
@@ -195,6 +202,14 @@ if [ ! -f "$model" ]; then
   exit 1
 fi
 
+if [ "$effect" == "studio_voice_low_latency" ] && [ "$enable_vad" == 1 ]; then
+  ena_vad_model="../../features/studio_voice/models/${arch}/studio_voice_echo_vad_48k.trtpkg"
+  if [ ! -f "$ena_vad_model" ]; then
+    echo "ERROR: ENA VAD model file not found (using '$ena_vad_model')."
+    exit 1
+  fi
+fi
+
 mic_profile_model=
 if [ "$effect" == "studio_voice_low_latency" ] && [ ! -z "$mic_profile" ] && [ "$mic_profile" -ge 0 ]; then
   mic_profile_model="../../features/studio_voice/models/${arch}/studio_voice_mic_profile_48k.trtpkg"
@@ -226,7 +241,7 @@ if [ ! -z "$input_file" ]; then
     fi
     # If folder, process file by file for all files in that folder
     for i in "${input_file}"/*.wav; do
-      ./$0 "${args[@]}" -i "$i"
+      bash "$0" "${args[@]}" -i "$i"
       if [ $? -ne 0 ]; then
         echo "Error processing file '$i'"
         exit 1
@@ -235,9 +250,30 @@ if [ ! -z "$input_file" ]; then
     exit 0
   else
     input_list="input_wav_list $input_file"
-    out_file="$OUT_DIR/$(basename $input_file)"
+    out_file="$OUT_DIR/$(basename "$input_file")"
+    if [ "$effect" == "studio_voice_low_latency" ] && [ "$enable_vad" == 1 ]; then
+      if [[ "/$input_file" != */nearend/* ]]; then
+        echo "Error: Input file must be in a 'nearend' folder for ENA VAD"
+        exit 1
+      fi
+      farend_file="${input_file//nearend/farend}"
+      if [ ! -f "$farend_file" ]; then
+        echo "Error: Far-end file '$farend_file' does not exist"
+        exit 1
+      fi
+      input_list="$input_list
+input_farend_wav_list $farend_file"
+    fi
   fi
 else
+  if [ "$effect" == "studio_voice_low_latency" ] && [ "$enable_vad" == 1 ]; then
+    input_list=$(./list.sh --echo-vad ../input_files/studio_voice_low_latency/48k/farend ${batch_size} ${multi_input})
+    if [ $? -ne 0 ]; then
+        echo "Error generating paired input files list"
+        echo "Command returned: $input_list"
+        exit 1
+    fi
+  else
     wav=$(./list.sh ../input_files/${effect}/${sample_rate}k/ ${batch_size} ${multi_input})
     if [ $? -ne 0 ]; then
         echo "Error generating input files list"
@@ -245,6 +281,7 @@ else
         exit 1
     fi
     input_list="input_wav_list $wav"
+  fi
 
     for i in $(seq 1 $batch_size); do
         out_file="$out_file $OUT_DIR/${effect}_${sample_rate}k_$i.wav"
@@ -294,7 +331,12 @@ if [ ! -z "$reset" ]; then
   echo "$reset" >> $cfg_file
 fi
 
-if [ ! -z "$enable_vad" ]; then
+if [ "$effect" == "studio_voice_low_latency" ]; then
+  if [ "$enable_vad" == 1 ]; then
+    echo "enable_vad 1" >> $cfg_file
+    echo "ena_vad_model ${ena_vad_model}" >> $cfg_file
+  fi
+elif [ ! -z "$enable_vad" ]; then
   echo "enable_vad 1" >> $cfg_file
 fi
 

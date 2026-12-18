@@ -129,14 +129,21 @@ std::vector<std::string> ConfigReader::GetConfigValueList(const std::string & na
   }
 
   std::vector<std::string> list;
-  // Split string around spaces.
+  // Split on whitespace; values wrapped in double-quotes are treated as a
+  // single token, allowing UTF-8 file paths that contain spaces.
   std::istringstream ss(value_list);
-  do {
+  char c;
+  while (ss >> std::ws && !ss.eof()) {
     std::string value;
-    ss >> value;
+    if (ss.peek() == '"') {
+      ss.get(c);  // consume opening quote
+      std::getline(ss, value, '"');
+    } else {
+      ss >> value;
+    }
     if (!value.empty())
       list.push_back(value);
-  } while (ss);
+  }
 
   return list;
 }

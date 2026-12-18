@@ -140,8 +140,8 @@ enum WaveFileFlags { READ_WAVEFILE = 0, WRITE_WAVEFILE = 1 };
 
 class CWaveFileRead {
  public:
-  // Constructor
-  explicit CWaveFileRead(std::string wavFile);
+  // Empty data is allowed only when explicitly requested for an optional input.
+  explicit CWaveFileRead(std::string wavFile, bool allowEmpty = false);
   // Returns sample rate of wav file
   uint32_t GetSampleRate() const { return m_WaveFormatEx.nSamplesPerSec; }
   // Returns size of wav data in bytes
@@ -167,7 +167,7 @@ class CWaveFileRead {
   // Finds appropriate chunk
   const RiffChunk* FindChunk(const uint8_t* data, size_t sizeBytes, uint32_t fourcc);
   // Load file and reads PCM data
-  int readPCM(const char* szFileName);
+  int readPCM(const char* szFileName, bool allowEmpty);
 
  private:
   // Path to wav file

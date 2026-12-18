@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2022-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2022-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: MIT
  *
  * Permission is hereby granted, free of charge, to any person obtaining a
@@ -23,7 +23,10 @@
 
 #include <nvAudioEffects.h>
 
+#include <array>
+#include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <iomanip>
@@ -43,6 +46,39 @@
 #pragma comment(lib, "Shell32.lib")
 
 #include "utf8_utils.h"
+namespace afx_sample {
+
+// Own one successfully created effect. No retry is safe after a destroy error:
+// the SDK can already have consumed the handle before reporting teardown failure.
+class EffectHandle {
+ public:
+  using Destroy = decltype(&NvAFX_DestroyEffect);
+  using ReportError = void (*)(NvAFX_Status);
+
+  EffectHandle(Destroy destroy, ReportError report_error)
+      : destroy_(destroy), report_error_(report_error) {}
+  EffectHandle(const EffectHandle&) = delete;
+  EffectHandle& operator=(const EffectHandle&) = delete;
+  ~EffectHandle() {
+    const auto status = close();
+    if (status != NVAFX_STATUS_SUCCESS) report_error_(status);
+  }
+
+  NvAFX_Handle& get() { return handle_; }
+  NvAFX_Status close() {
+    if (handle_ == nullptr) return NVAFX_STATUS_SUCCESS;
+    const auto owned = handle_;
+    handle_ = nullptr;
+    return destroy_(owned);
+  }
+
+ private:
+  NvAFX_Handle handle_ = nullptr;
+  Destroy destroy_;
+  ReportError report_error_;
+};
+
+}  // namespace afx_sample
 
 #ifndef MAX_PATH
 #define MAX_PATH 260
@@ -59,10 +95,13 @@ const char kConfigFileModelVariable[] = "model";
 const char kConfigFileInputSampleRateVariable[] = "input_sample_rate";
 const char kConfigFileOutputSampleRateVariable[] = "output_sample_rate";
 
-#if EFFECT_NVAFXDENOISER || EFFECT_NVAFXDEREVERBDENOISER
+#if EFFECT_NVAFXDENOISER || EFFECT_NVAFXDEREVERBDENOISER || EFFECT_NVAFXSTUDIOVOICELOWLATENCY
 const char kConfigVadEnable[] = "enable_vad";
 #endif
 
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+const char kConfigFileInputFarEndVariable[] = "input_farend_wav";
+#endif
 
 #if EFFECT_NVAFXDENOISER
 const char kConfigEffectVersion[] = "effect_version";
@@ -70,6 +109,7 @@ const char kConfigEffectVersion[] = "effect_version";
 
 
 #if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+const char kConfigEnaVadModelVariable[] = "ena_vad_model";
 const char kConfigMicProfileModelVariable[] = "mic_profile_model";
 const char kConfigMicProfileIdVariable[] = "mic_profile_id";
 
@@ -268,6 +308,14 @@ inline void PrintSummary() {
     }                                                                                                       \
   } while (0)
 
+NvAFX_Status DestroyEffectTimed(NvAFX_Handle handle) {
+  const auto start = std::chrono::high_resolution_clock::now();
+  const auto status = NvAFX_DestroyEffect(handle);
+  const auto end = std::chrono::high_resolution_clock::now();
+  ApiTimer::Record("NvAFX_DestroyEffect(handle)", std::chrono::duration<double>(end - start).count());
+  return status;
+}
+
 bool SplitPath(const std::string path, std::string& dirname, std::string& basename) {
   char drive_c[MAX_PATH];
   char dirname_c[MAX_PATH];
@@ -334,6 +382,7 @@ class EffectsDemoApp {
   float intensity_ratio_ = 1.0f;
   // inited from configuration
   bool real_time_ = false;
+  bool use_farend_input_ = false;
 
 
 #if EFFECT_NVAFXDENOISER || EFFECT_NVAFXDEREVERBDENOISER
@@ -350,6 +399,7 @@ class EffectsDemoApp {
 
 #if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
   bool is_studio_voice_low_latency_ = false;
+  bool ena_vad_enabled_ = false;
   int mic_profile_id_ = NVAFX_MIC_PROFILE_PASSTHROUGH;
 #endif
 
@@ -363,8 +413,8 @@ class EffectsDemoApp {
 };
 
 bool ReadWavFile(const std::string& filename, uint32_t expected_sample_rate, std::vector<float>* data,
-                 int align_samples, int* actual_samples) {
-  CWaveFileRead wave_file(filename);
+                 int align_samples, int* actual_samples, bool allow_empty = false) {
+  CWaveFileRead wave_file(filename, allow_empty);
   if (wave_file.isValid() == false) {
     LogError("Unable to read wav file: " + filename);
     return false;
@@ -383,6 +433,13 @@ bool ReadWavFile(const std::string& filename, uint32_t expected_sample_rate, std
   if (wave_file.GetWaveFormat().nChannels != 1) {
     LogError("Channel count needs to be 1");
     return false;
+  }
+
+  // Only an optional reference may be empty, after full format/rate validation.
+  if (allow_empty && wave_file.GetNumSamples() == 0) {
+    data->clear();
+    *actual_samples = 0;
+    return true;
   }
 
   if (align_samples != -1) {
@@ -404,6 +461,12 @@ bool ReadWavFile(const std::string& filename, uint32_t expected_sample_rate, std
 }
 
 bool EffectsDemoApp::generate_output(const ConfigReader& config_reader, NvAFX_Handle& handle_) {
+  // Validate geometry before input padding, output allocation, or byte-count conversion.
+  if (num_samples_per_input_frame_ == 0 || num_samples_per_output_frame_ == 0 ||
+      num_samples_per_output_frame_ > UINT32_MAX / sizeof(float)) {
+    LogError("Invalid input/output frame geometry");
+    return false;
+  }
   std::string input_wav = config_reader.GetConfigValue(kConfigFileInputVariable);
 
   std::vector<float> audio_data;
@@ -414,6 +477,20 @@ bool EffectsDemoApp::generate_output(const ConfigReader& config_reader, NvAFX_Ha
   }
   LogInfo("Input wav file: " + input_wav + " Total " + std::to_string(audio_data.size()) + " samples read");
 
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+  std::vector<float> farend_audio_data;
+  int farend_audio_samples = 0;
+  if (use_farend_input_ && config_reader.IsConfigValueAvailable(kConfigFileInputFarEndVariable)) {
+    std::string input_farend_wav = config_reader.GetConfigValue(kConfigFileInputFarEndVariable);
+    if (!ReadWavFile(input_farend_wav, input_sample_rate_, &farend_audio_data, num_samples_per_input_frame_,
+                     &farend_audio_samples, true)) {
+      LogError("Unable to read wav file: " + input_farend_wav);
+      return false;
+    }
+    LogInfo("Input wav file: " + input_farend_wav + " Total " + std::to_string(farend_audio_data.size()) +
+            " samples read");
+  }
+#endif
 
   std::string output_wav = config_reader.GetConfigValue(kConfigFileOutputVariable);
 
@@ -447,10 +524,59 @@ bool EffectsDemoApp::generate_output(const ConfigReader& config_reader, NvAFX_Ha
 
   size_t final_audio_size = audio_data.size();
   size_t final_audio_samples = audio_samples;
+  uint64_t output_samples_written = 0;
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+  if (use_farend_input_) {
+    // The microphone recording determines duration. Missing/exhausted reference
+    // samples are silence; excess reference is ignored, without shifting timing.
+    if (farend_audio_samples < audio_samples) {
+      LogInfo("Far-end reference absent or shorter than near-end; padding reference with silence");
+    } else if (farend_audio_samples > audio_samples) {
+      LogInfo("Far-end reference longer than near-end; ignoring excess reference samples");
+    }
+    farend_audio_data.resize(final_audio_size, 0.0f);
+  }
+#endif
+
+  // ENA results describe returned audio, not the latest input call. Complete the
+  // last inference and drain its latency, omitting unavailable startup output.
+  // Keep other effects' existing file-output behavior unchanged.
+  bool align_ena_output = false;
+  size_t processing_samples = final_audio_size;
+  size_t ena_output_samples = 0;
+  size_t ena_decisions_written = 0;
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+  align_ena_output = is_studio_voice_low_latency_ && ena_vad_enabled_;
+  if (align_ena_output) {
+    constexpr size_t kEnaInferenceSamples = 3840;
+    if (input_sample_rate_ != 48000 || output_sample_rate_ != 48000 ||
+        num_samples_per_input_frame_ != num_samples_per_output_frame_ ||
+        num_samples_per_output_frame_ == 0 || num_samples_per_output_frame_ % 480u != 0 ||
+        kEnaInferenceSamples % num_samples_per_input_frame_ != 0) {
+      LogError("Unsupported ENA VAD geometry for offline output alignment");
+      return false;
+    }
+    final_audio_size = ((final_audio_samples + kEnaInferenceSamples - 1) /
+                        kEnaInferenceSamples) * kEnaInferenceSamples;
+    // A single extra inference bounds draining even if result coverage fails.
+    processing_samples = final_audio_size + (final_audio_samples ? kEnaInferenceSamples : 0);
+    audio_data.resize(final_audio_samples);
+    farend_audio_data.resize(final_audio_samples);
+    audio_data.resize(processing_samples, 0.0f);
+    farend_audio_data.resize(processing_samples, 0.0f);
+  }
+#endif
 
   std::ofstream vad_result_dump_file;
+  bool dump_vad_results = false;
 #if EFFECT_NVAFXDENOISER || EFFECT_NVAFXDEREVERBDENOISER
-  if (vad_supported_) {
+  dump_vad_results = vad_supported_;
+#endif
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+  dump_vad_results = dump_vad_results ||
+                     (is_studio_voice_low_latency_ && ena_vad_enabled_);
+#endif
+  if (dump_vad_results) {
     std::time_t now = std::time(nullptr);
     std::tm local_time{};
     localtime_s(&local_time, &now);
@@ -464,13 +590,23 @@ bool EffectsDemoApp::generate_output(const ConfigReader& config_reader, NvAFX_Ha
       LogError("Failed to open file for dumping vad result values!");
     }
   }
-#endif
 
-  // wav data is already padded to align to num_samples_per_frame by ReadWavFile()
-  for (size_t offset = 0; offset < final_audio_size; offset += num_samples_per_input_frame_) {
+  // Ordinary effects retain host-frame padding. ENA also completes/drains 80 ms blocks.
+  for (size_t offset = 0; offset < processing_samples; offset += num_samples_per_input_frame_) {
+    bool ena_output_covered = false;
     // Only needed for real-time pacing below; NvAFX_Run timing comes from ApiTimer.
     std::chrono::high_resolution_clock::time_point start_tick;
     if (real_time_) start_tick = std::chrono::high_resolution_clock::now();
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+    if (use_farend_input_) {
+      const float* input[2];
+      float* output[1];
+      input[0] = &audio_data.data()[offset];
+      input[1] = &farend_audio_data.data()[offset];
+      output[0] = frame.get();
+      CHECK_STATUS_AND_RETURN(NvAFX_Run(handle_, input, output, num_samples_per_input_frame_, num_input_channels_));
+    } else
+#endif
     {
       const float* input[1];
       float* output[1];
@@ -488,9 +624,40 @@ bool EffectsDemoApp::generate_output(const ConfigReader& config_reader, NvAFX_Ha
     }
 #endif
 
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+    if (is_studio_voice_low_latency_ && ena_vad_enabled_) {
+      std::array<NvAFX_Bool, 8> decisions{};
+      unsigned int decision_count = static_cast<unsigned int>(decisions.size());
+      CHECK_STATUS_AND_RETURN(NvAFX_GetBoolList(
+          handle_, NVAFX_PARAM_ENA_VAD_RESULTS, decisions.data(),
+          &decision_count));
+      // An empty list means no aligned decisions for this returned audio, not silence.
+      if (decision_count != 0) {
+        const size_t expected_count =
+            num_samples_per_output_frame_ / 480u;
+        if (decision_count != expected_count) {
+          LogError("ENA VAD result count does not match the returned audio frame");
+          return false;
+        }
+        ena_output_covered = true;
+        const size_t remaining = final_audio_samples - ena_output_samples;
+        const size_t real_decisions = std::min<size_t>(decision_count, (remaining + 479u) / 480u);
+        for (size_t decision = 0; decision < real_decisions; ++decision) {
+          // NvAFX_Run already returned gated audio. Results are for diagnostics
+          // only; do not mute it again or add application speech-hold policy.
+          if (vad_result_dump_file.is_open()) {
+            vad_result_dump_file << static_cast<int>(decisions[decision]) << ' ';
+          }
+          ++ena_decisions_written;
+        }
+      }
+    }
+#endif
+
     total_audio_duration += frame_in_secs;
 
-    if ((total_audio_duration / expected_audio_duration) >= checkpoint) {
+    if (checkpoint <= 1.0f && expected_audio_duration > 0.0f &&
+        (total_audio_duration / expected_audio_duration) >= checkpoint) {
       progress_bar[(int)(checkpoint * 10.0f)] = '=';
       std::ostringstream oss;
       oss << "Processed: " << progress_bar << std::fixed << std::setprecision(1) << checkpoint * 100.f << "%"
@@ -501,13 +668,27 @@ bool EffectsDemoApp::generate_output(const ConfigReader& config_reader, NvAFX_Ha
       checkpoint += 0.1f;
     }
 
-    const uint32_t bytes_to_write =
-        (offset + num_samples_per_input_frame_) > final_audio_samples
-            ? static_cast<uint32_t>(final_audio_samples - offset) * sizeof(float)
-            : num_samples_per_output_frame_ * sizeof(float);
-    if (!wav_write.writeChunk(frame.get(), bytes_to_write)) {
+    // Trim padding in output units. Rate-changing effects/chains can emit more
+    // samples than they consume; ENA retains its independent latency alignment.
+    const size_t samples_to_write = align_ena_output
+        ? (ena_output_covered ? std::min<size_t>(num_samples_per_output_frame_,
+                                               final_audio_samples - ena_output_samples) : 0)
+        : static_cast<size_t>(
+              static_cast<uint64_t>(std::min<size_t>(
+                  num_samples_per_input_frame_, final_audio_samples - offset)) *
+              num_samples_per_output_frame_ / num_samples_per_input_frame_);
+    const uint32_t bytes_to_write = static_cast<uint32_t>(samples_to_write * sizeof(float));
+    if (bytes_to_write != 0 && !wav_write.writeChunk(frame.get(), bytes_to_write)) {
       LogError("Unable to write output wav file: " + output_wav);
       return false;
+    }
+    output_samples_written += samples_to_write;
+    if (align_ena_output) {
+      ena_output_samples += samples_to_write;
+      if (offset + num_samples_per_input_frame_ >= final_audio_size &&
+          ena_output_samples == final_audio_samples) {
+        break;
+      }
     }
 
     if (real_time_) {
@@ -518,6 +699,12 @@ bool EffectsDemoApp::generate_output(const ConfigReader& config_reader, NvAFX_Ha
         std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<int>(sleep_time_secs * 1000)));
       }
     }
+  }
+
+  if (align_ena_output && (ena_output_samples != final_audio_samples ||
+      ena_decisions_written != (final_audio_samples + 479u) / 480u)) {
+    LogError("ENA VAD did not return complete real-duration audio and decisions after draining");
+    return false;
   }
 
   // Derive this file's NvAFX_Run total from ApiTimer (delta vs. the pre-loop
@@ -563,14 +750,11 @@ bool EffectsDemoApp::generate_output(const ConfigReader& config_reader, NvAFX_Ha
     return false;
   }
 
-  LogInfo("Output wav file written. " + output_wav + " Total " + std::to_string(final_audio_samples) +
+  LogInfo("Output wav file written. " + output_wav + " Total " + std::to_string(output_samples_written) +
           " samples written");
 
   CHECK_STATUS_AND_RETURN(NvAFX_Reset(handle_));
 
-  CHECK_STATUS_AND_RETURN(NvAFX_DestroyEffect(handle_));
-
-  CHECK_STATUS(NvAFX_UninitializeLogger());
 
   return true;
 }
@@ -586,18 +770,48 @@ bool EffectsDemoApp::validate_config(const ConfigReader& config_reader,
 
 
 #if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
-  if (effect == "studio_voice_low_latency") is_studio_voice_low_latency_ = true;
+  if (effect == "studio_voice_low_latency") {
+    is_studio_voice_low_latency_ = true;
+    std::string enable_ena_vad;
+    if (config_reader.GetConfigValue(kConfigVadEnable, &enable_ena_vad) == false ||
+        (enable_ena_vad != "0" && enable_ena_vad != "1")) {
+      LogError(std::string("Studio Voice ") + kConfigVadEnable + " must be 0 or 1");
+      return false;
+    }
+    map[kConfigVadEnable] = GetList(enable_ena_vad);
+    ena_vad_enabled_ = enable_ena_vad == "1";
+    use_farend_input_ = ena_vad_enabled_;
+    if (ena_vad_enabled_) {
+      if (config_reader.IsConfigValueAvailable(kConfigEnaVadModelVariable) == false) {
+        LogError(std::string("No ") + kConfigEnaVadModelVariable + " variable found");
+        return false;
+      }
+      std::string ena_vad_model = config_reader.GetConfigValue(kConfigEnaVadModelVariable);
+      map[kConfigEnaVadModelVariable] = GetList(std::move(ena_vad_model));
+    }
+  }
 #endif
 
   std::vector<std::string> effects = GetList(std::move(effect));
   map[kConfigEffectVariable] = std::move(effects);
 
-  if (config_reader.IsConfigValueAvailable(kConfigFileModelVariable) == false) {
-    LogError(std::string("No ") + kConfigFileModelVariable + " variable found");
-    return false;
+// Keep both base-model loading paths in public sources; select using the compiler target.
+#if defined(_M_ARM64)
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+  if (is_studio_voice_low_latency_) {
+    // N1X CUDA embeds only the base SVLL weights; companions use external paths.
+    map[kConfigFileModelVariable].resize(1);
+  } else
+#endif
+#endif
+  {
+    if (config_reader.IsConfigValueAvailable(kConfigFileModelVariable) == false) {
+      LogError(std::string("No ") + kConfigFileModelVariable + " variable found");
+      return false;
+    }
+    std::string model = config_reader.GetConfigValue(kConfigFileModelVariable);
+    map[kConfigFileModelVariable] = GetList(std::move(model));
   }
-  std::string model = config_reader.GetConfigValue(kConfigFileModelVariable);
-  map[kConfigFileModelVariable] = GetList(std::move(model));
 
   if (config_reader.IsConfigValueAvailable(kConfigFileInputSampleRateVariable)) {
     std::string input_sample_rate = config_reader.GetConfigValue(kConfigFileInputSampleRateVariable);
@@ -656,6 +870,12 @@ bool EffectsDemoApp::validate_config(const ConfigReader& config_reader,
   std::string output = config_reader.GetConfigValue(kConfigFileOutputVariable);
   map[kConfigFileOutputVariable] = GetList(std::move(output));
 
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+  if (use_farend_input_ && config_reader.IsConfigValueAvailable(kConfigFileInputFarEndVariable)) {
+    std::string input_farend = config_reader.GetConfigValue(kConfigFileInputFarEndVariable);
+    map[kConfigFileInputFarEndVariable] = GetList(std::move(input_farend));
+  }
+#endif
 
 
   std::string real_time;
@@ -736,7 +956,10 @@ bool EffectsDemoApp::validate_config(const ConfigReader& config_reader,
 
 bool EffectsDemoApp::chaining_run(const ConfigReader& config_reader,
                                   std::unordered_map<std::string, std::vector<std::string>>& map) {
-  NvAFX_Handle chained_handle = nullptr;
+  afx_sample::EffectHandle owned_effect(DestroyEffectTimed, [](NvAFX_Status status) {
+    LogError("NvAFX_DestroyEffect failed with error " + GetErrorCodeString(status));
+  });
+  NvAFX_Handle& chained_handle = owned_effect.get();
   const std::string& effect = map[kConfigEffectVariable][0];
 
   // Optimized chained effect configuration structure
@@ -770,7 +993,8 @@ bool EffectsDemoApp::chaining_run(const ConfigReader& config_reader,
        ChainedEffectConfig(NVAFX_CHAINED_EFFECT_DEREVERB_DENOISER_16k_SUPERRES_16k_TO_48k)},
       {"superres8kto16k_dereverb_denoiser16k",
        ChainedEffectConfig(NVAFX_CHAINED_EFFECT_SUPERRES_8k_TO_16k_DEREVERB_DENOISER_16k, false,
-                           "Capabilities of Denoiser Version 1 Effect will be applied along with Superres Effect in Chain"
+                           "Capabilities of Room Echo Cancellation combined with Denoiser Version 1 Effect will be "
+                           "applied along with Superres Effect in Chain"
                            )},
 #endif
 #if EFFECT_NVAFXDENOISER && EFFECT_NVAFXSPEAKERFOCUS
@@ -906,7 +1130,13 @@ bool EffectsDemoApp::chaining_run(const ConfigReader& config_reader,
   LogInfo("  - Intensity Ratio for Effect 1  : " + std::to_string(intensity_ratio_local[0]));
   LogInfo("  - Intensity Ratio for Effect 2  : " + std::to_string(intensity_ratio_local[1]));
 
-  return (generate_output(config_reader, chained_handle));
+  const bool processed = generate_output(config_reader, chained_handle);
+  // close() clears ownership before calling the SDK, even when teardown fails.
+  const NvAFX_Status destroy_status = owned_effect.close();
+  if (destroy_status != NVAFX_STATUS_SUCCESS) {
+    LogError("NvAFX_DestroyEffect failed with error " + GetErrorCodeString(destroy_status));
+  }
+  return processed && destroy_status == NVAFX_STATUS_SUCCESS;
 }
 
 bool EffectsDemoApp::run(const ConfigReader& config_reader,
@@ -917,13 +1147,19 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
     LogInfo("App will run in real time mode ...");
   }
 
-  CHECK_STATUS(NvAFX_InitializeLogger(LOG_LEVEL_ERROR, LOG_TARGET_STDERR, "", nullptr, nullptr));
+  CHECK_STATUS_AND_RETURN(NvAFX_InitializeLogger(LOG_LEVEL_ERROR, LOG_TARGET_STDERR, "", nullptr, nullptr));
+  struct LoggerScope {
+    ~LoggerScope() { CHECK_STATUS(NvAFX_UninitializeLogger()); }
+  } logger_scope;
   // Checking for Chaining
   if (map[kConfigFileModelVariable].size() == 2) {
     return chaining_run(config_reader, map);
   }
 
-  NvAFX_Handle handle = nullptr;
+  afx_sample::EffectHandle owned_effect(DestroyEffectTimed, [](NvAFX_Status status) {
+    LogError("NvAFX_DestroyEffect failed with error " + GetErrorCodeString(status));
+  });
+  NvAFX_Handle& handle = owned_effect.get();
   const std::string& effect = config_reader.GetConfigValue(kConfigEffectVariable);
 
   // Optimized effect configuration structure (memory layout optimized)
@@ -947,7 +1183,8 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
 #endif
 #if EFFECT_NVAFXDEREVERBDENOISER
       {"dereverb_denoiser", EffectConfig(NVAFX_EFFECT_DEREVERB_DENOISER, false,
-                                         "Capabilities of Denoiser Version 1 are combined in this model"
+                                         "Capabilities of Denoiser Version 1 are combined in this model along with "
+                                         "capabilities of Room Echo Cancellation Effect"
                                          )},
 #endif
 #if EFFECT_NVAFXSUPERRES
@@ -994,9 +1231,17 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
     return false;
   }*/
 
-  std::string model_file = config_reader.GetConfigValue(kConfigFileModelVariable);
-  if (!ValidateModelFile(model_file, "Model file")) return false;
-  CHECK_STATUS_AND_RETURN(NvAFX_SetString(handle, NVAFX_PARAM_MODEL_PATH, model_file.c_str()));
+#if defined(_M_ARM64)
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+  // Only N1X CUDA SVLL embeds the base model; companion models remain external.
+  if (!is_studio_voice_low_latency_)
+#endif
+#endif
+  {
+    std::string model_file = config_reader.GetConfigValue(kConfigFileModelVariable);
+    if (!ValidateModelFile(model_file, "Model file")) return false;
+    CHECK_STATUS_AND_RETURN(NvAFX_SetString(handle, NVAFX_PARAM_MODEL_PATH, model_file.c_str()));
+  }
 
 
 #if defined(_M_ARM64)
@@ -1008,6 +1253,16 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
 #endif
 
 #if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+  if (is_studio_voice_low_latency_) {
+    CHECK_STATUS_AND_RETURN(NvAFX_SetBool(handle, NVAFX_PARAM_ENABLE_ENA_VAD,
+                                          ena_vad_enabled_ ? NVAFX_TRUE : NVAFX_FALSE));
+    if (ena_vad_enabled_) {
+      std::string ena_vad_model_file = config_reader.GetConfigValue(kConfigEnaVadModelVariable);
+      if (!ValidateModelFile(ena_vad_model_file, "ENA VAD model file")) return false;
+      CHECK_STATUS_AND_RETURN(
+          NvAFX_SetString(handle, NVAFX_PARAM_ENA_VAD_MODEL, ena_vad_model_file.c_str()));
+    }
+  }
   if (is_studio_voice_low_latency_ && mic_profile_id_ >= NVAFX_MIC_PROFILE_BRIGHT) {
     std::string mic_profile_model_file = config_reader.GetConfigValue(kConfigMicProfileModelVariable);
     if (!ValidateModelFile(mic_profile_model_file, "Microphone profile model file")) return false;
@@ -1049,7 +1304,7 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
   CHECK_STATUS(NvAFX_SetFloat(handle, NVAFX_PARAM_INTENSITY_RATIO, intensity_ratio_));
 
 #if EFFECT_NVAFXDENOISER || EFFECT_NVAFXDEREVERBDENOISER
-  // VAD is supported only for denoiser and dereverb_denoiser effect
+  // The legacy VAD property is supported only for denoiser and dereverb_denoiser.
   if (effect == "denoiser" || effect == "dereverb_denoiser") {
     CHECK_STATUS(NvAFX_SetU32(handle, NVAFX_PARAM_ENABLE_VAD, vad_supported_));
     // Enabling VAD based on SDK user input!
@@ -1073,7 +1328,7 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
   std::vector<int> ret(num_supported_devices);
   CHECK_STATUS_AND_RETURN(NvAFX_GetSupportedDevices(handle, &num_supported_devices, ret.data()));
 
-  LogInfo("Devices supported (sorted by priority)");
+  LogInfo("Devices supported (sorted by preference)");
   for (int device : ret) {
     LogInfo("- " + std::to_string(device));
   }
@@ -1103,11 +1358,24 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
   LogInfo("Done");
 
 #if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+  if (is_studio_voice_low_latency_) {
+    NvAFX_Bool ena_vad_enabled = NVAFX_FALSE;
+    CHECK_STATUS(NvAFX_GetBool(handle, NVAFX_PARAM_ENABLE_ENA_VAD, &ena_vad_enabled));
+    LogInfo("  - Echo Noise Aware VAD         : " +
+            std::string(ena_vad_enabled == NVAFX_TRUE ? "enabled" : "disabled"));
+    if (ena_vad_enabled == NVAFX_TRUE) {
+      char ena_vad_model[1024] = {};
+      CHECK_STATUS(NvAFX_GetString(handle, NVAFX_PARAM_ENA_VAD_MODEL, ena_vad_model,
+                                   static_cast<int>(sizeof(ena_vad_model))));
+      LogInfo("  - Echo Noise Aware VAD Model   : " + std::string(ena_vad_model));
+    }
+  }
   if (is_studio_voice_low_latency_ && mic_profile_id_ >= NVAFX_MIC_PROFILE_BRIGHT) {
     CHECK_STATUS_AND_RETURN(
         NvAFX_SetU32(handle, NVAFX_PARAM_MIC_PROFILE_ID, static_cast<unsigned int>(mic_profile_id_)));
   }
 #endif
+
 
   CHECK_STATUS_AND_RETURN(NvAFX_GetU32(handle, NVAFX_PARAM_INPUT_SAMPLE_RATE, &input_sample_rate_));
   CHECK_STATUS_AND_RETURN(NvAFX_GetU32(handle, NVAFX_PARAM_OUTPUT_SAMPLE_RATE, &output_sample_rate_));
@@ -1139,7 +1407,14 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
   LogInfo("  - Input Samples per frame    : " + std::to_string(num_samples_per_input_frame_));
   LogInfo("  - Output Samples per frame   : " + std::to_string(num_samples_per_output_frame_));
   LogInfo("  - Intensity Ratio            : " + std::to_string(intensity_ratio_local));
-  LogInfo("  - Enable VAD                 : " + std::to_string(vad_enabled_local));
+#if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
+  if (is_studio_voice_low_latency_) {
+    LogInfo("  - Enable Echo Noise Aware VAD   : " + std::to_string(ena_vad_enabled_ ? 1 : 0));
+  } else
+#endif
+  {
+    LogInfo("  - Enable VAD                 : " + std::to_string(vad_enabled_local));
+  }
 
 #if EFFECT_NVAFXSTUDIOVOICELOWLATENCY
   if (is_studio_voice_low_latency_ && mic_profile_id_ >= NVAFX_MIC_PROFILE_BRIGHT) {
@@ -1159,15 +1434,21 @@ bool EffectsDemoApp::run(const ConfigReader& config_reader,
   if (effect_version_supported_) LogInfo(" Effect Version : " + std::to_string(effect_version_));
 #endif
 
-  return (generate_output(config_reader, handle));
+  const bool processed = generate_output(config_reader, handle);
+  // close() clears ownership before calling the SDK, even when teardown fails.
+  const NvAFX_Status destroy_status = owned_effect.close();
+  if (destroy_status != NVAFX_STATUS_SUCCESS) {
+    LogError("NvAFX_DestroyEffect failed with error " + GetErrorCodeString(destroy_status));
+  }
+  return processed && destroy_status == NVAFX_STATUS_SUCCESS;
 }
 
-void ShowHelpAndExit(const char* bad_option) {
-  std::ostringstream oss;
+void ShowHelp(const char* bad_option) {
   if (bad_option) {
-    oss << "Error parsing \"" << bad_option << "\"" << std::endl;
+    LogError("Error parsing \"" + std::string(bad_option) + "\"");
   }
   LogInfo("Command Line Options: " + std::string("-c Config file"));
+  LogInfo("Use -h or --help to display this help.");
 }
 
 #ifdef _MSC_VER
@@ -1175,25 +1456,34 @@ void ShowHelpAndExit(const char* bad_option) {
 #define strcasecmp _stricmp
 #endif
 
-void ParseCommandLine(int argc, char* argv[], std::string* config_file) {
+enum class CommandLineResult { Run, Help, Error };
+
+CommandLineResult ParseCommandLine(int argc, char* argv[], std::string* config_file) {
   if (argc == 1) {
-    ShowHelpAndExit(nullptr);
+    ShowHelp(nullptr);
+    return CommandLineResult::Error;
   }
 
   for (int i = 1; i < argc; i++) {
-    if (!strcasecmp(argv[i], "-h")) {
-      ShowHelpAndExit(nullptr);
+    if (!strcasecmp(argv[i], "-h") || !strcasecmp(argv[i], "--help")) {
+      ShowHelp(nullptr);
+      return CommandLineResult::Help;
     }
     if (!strcasecmp(argv[i], "-c")) {
-      if (++i == argc || !config_file->empty()) {
-        ShowHelpAndExit("-f");
+      if (i + 1 >= argc || !config_file->empty() || argv[i + 1][0] == '\0' ||
+          !strcasecmp(argv[i + 1], "-c") || !strcasecmp(argv[i + 1], "-h") ||
+          !strcasecmp(argv[i + 1], "--help")) {
+        ShowHelp("-c");
+        return CommandLineResult::Error;
       }
-      config_file->assign(argv[i]);
+      config_file->assign(argv[++i]);
       continue;
     }
 
-    ShowHelpAndExit(argv[i]);
+    ShowHelp(argv[i]);
+    return CommandLineResult::Error;
   }
+  return CommandLineResult::Run;
 }
 
 int main(int argc, char* argv[]) {
@@ -1216,7 +1506,10 @@ int main(int argc, char* argv[]) {
   std::string config_file;
   int exit_code = EXIT_SUCCESS;
   try {
-    ParseCommandLine(argc, argv, &config_file);
+    const auto command_line_result = ParseCommandLine(argc, argv, &config_file);
+    if (command_line_result != CommandLineResult::Run) {
+      return command_line_result == CommandLineResult::Help ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
 
     ConfigReader config_reader;
     if (config_reader.Load(config_file) == false) {

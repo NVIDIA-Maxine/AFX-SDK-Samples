@@ -2,8 +2,14 @@
 
 set -eo pipefail
 
+paired=0
+if [ "$1" == "--echo-vad" ]; then
+    paired=1
+    shift
+fi
+
 if [ "$#" -lt 2 ]; then
-    echo "Format: $0 <input_folder> <size> [reset_indices]"
+    echo "Format: $0 [--echo-vad] <input_folder> <size> [reset_indices]"
     exit 1
 fi
 
@@ -16,7 +22,7 @@ if [ "$#" -eq 3 ]; then
 
   while IFS= read -d $'\0' -r f; do
       reset_files_list[reset_files_num++]="$f"
-  done < <(find $1 -type f -iname "*short*.wav" -print0 | sort -V -z)
+  done < <(find $1 -maxdepth 1 -type f -iname "*short*.wav" -print0 | sort -V -z)
   
   if [ $reset_files_num -eq 0 ]; then
     echo "No reset files found in directory $1"
@@ -34,7 +40,7 @@ i=0
 declare -a list
 while IFS= read -d $'\0' -r f; do
     list[i++]="$f"
-done < <(find $1 -type f -iname "*.wav" ! -iname "*short*" -print0 | sort -V -z)
+done < <(find $1 -maxdepth 1 -type f -iname "*.wav" ! -iname "*short*" -print0 | sort -V -z)
 
 if [ $i -le 0 ]; then
     echo "No files found in directory $1"
@@ -59,4 +65,20 @@ do
     fi
 done
 
-echo $OUT
+if [ "$paired" -eq 1 ]; then
+    farend_wav=$OUT
+    nearend_wav=${farend_wav//farend/nearend}
+    for wav in $farend_wav $nearend_wav; do
+        IFS=";" read -r -a files <<< "$wav"
+        for f in "${files[@]}"; do
+            if [ ! -f "$f" ]; then
+                echo "File '$f' does not exist"
+                exit 1
+            fi
+        done
+    done
+    echo "input_wav_list $nearend_wav
+input_farend_wav_list $farend_wav"
+else
+    echo $OUT
+fi

@@ -122,7 +122,7 @@ const RiffChunk* CWaveFileRead::FindChunk(const uint8_t* data, size_t sizeBytes,
   return nullptr;
 }
 
-CWaveFileRead::CWaveFileRead(std::string wavFile)
+CWaveFileRead::CWaveFileRead(std::string wavFile, bool allowEmpty)
     : m_wavFile(std::move(wavFile)),
       m_nNumSamples(0),
       m_validFile(false),
@@ -132,7 +132,7 @@ CWaveFileRead::CWaveFileRead(std::string wavFile)
   memset(&m_WaveFormatEx, 0, sizeof(m_WaveFormatEx));
   if (PathFileExistsW(afx_sample::Utf8ToWide(m_wavFile).c_str()))
   {
-    if (readPCM(m_wavFile.c_str()) == 0) m_validFile = true;
+    if (readPCM(m_wavFile.c_str(), allowEmpty) == 0) m_validFile = true;
   }
 }
 
@@ -163,7 +163,7 @@ inline std::string loadFile(const std::string& infilename) {
   return result;
 }
 
-int CWaveFileRead::readPCM(const char* szFileName) {
+int CWaveFileRead::readPCM(const char* szFileName, bool allowEmpty) {
   std::string fileData;
   if (loadFile(std::string(szFileName), &fileData) != true) {
     return -1;
@@ -215,13 +215,36 @@ int CWaveFileRead::readPCM(const char* szFileName) {
     return -1;
   }
 
+  // Validate all divisors and format geometry before sample-count arithmetic
+  // or sample conversion. The basic format fields are shared by PCM and float.
+  const auto* format = reinterpret_cast<const waveFormat_basic*>(wf);
+  const bool supported_bits = wf->formatTag == WAVE_FORMAT_IEEE_FLOAT
+      ? format->wBitsPerSample == 32
+      : (format->wBitsPerSample == 8 || format->wBitsPerSample == 16 ||
+         format->wBitsPerSample == 24 || format->wBitsPerSample == 32);
+  const uint32_t expected_alignment =
+      static_cast<uint32_t>(wf->nChannels) * (format->wBitsPerSample / 8u);
+  const uint64_t expected_byte_rate =
+      static_cast<uint64_t>(wf->nSamplesPerSec) * expected_alignment;
+  if (wf->nChannels == 0 || wf->nChannels > MAX_CHANNELS ||
+      wf->nSamplesPerSec == 0 || !supported_bits ||
+      wf->nBlockAlign == 0 || wf->nBlockAlign != expected_alignment ||
+      expected_byte_rate > UINT32_MAX || wf->nAvgBytesPerSec != expected_byte_rate) {
+    printf("Invalid WAV geometry: channels=%u, sample_rate=%u, bits=%u, "
+           "block_align=%u, byte_rate=%u. Expected nonzero channels/rate, "
+           "supported bit depth, and consistent block alignment/byte rate.\n",
+           wf->nChannels, wf->nSamplesPerSec, format->wBitsPerSample,
+           wf->nBlockAlign, wf->nAvgBytesPerSec);
+    return -1;
+  }
+
   ptr = reinterpret_cast<const uint8_t*>(riffHeader) + sizeof(RiffHeader);
   if ((ptr + sizeof(RiffChunk)) > waveEnd) {
     return -1;
   }
 
   const RiffChunk* dataChunk = FindChunk(ptr, riffDataSize, MAKEFOURCC('d', 'a', 't', 'a'));
-  if (!dataChunk || !dataChunk->chunkSize) {
+  if (!dataChunk || (!dataChunk->chunkSize && !allowEmpty)) {
     return -1;
   }
 
@@ -230,15 +253,17 @@ int CWaveFileRead::readPCM(const char* szFileName) {
     return -1;
   }
 
+  if (dataChunk->chunkSize % wf->nBlockAlign != 0) {
+    printf("Invalid WAV geometry: data size is not a whole number of sample frames.\n");
+    return -1;
+  }
   m_WaveData = std::make_unique<uint8_t[]>(dataChunk->chunkSize);
   m_WaveDataSize = dataChunk->chunkSize;
   memcpy(m_WaveData.get(), ptr, dataChunk->chunkSize);
-  if (wf->formatTag == WAVE_FORMAT_PCM) {
-    memcpy(&m_WaveFormatEx, reinterpret_cast<const waveFormat_basic*>(wf), sizeof(waveFormat_basic));
-    m_WaveFormatEx.cbSize = 0;
-  } else {
-    memcpy(&m_WaveFormatEx, reinterpret_cast<const waveFormat_ext*>(wf), sizeof(waveFormat_ext));
-  }
+  // Uncompressed float WAVs can also have a 16-byte fmt chunk. Do not read
+  // an extension past that chunk; no extension is required by this reader.
+  memcpy(&m_WaveFormatEx, format, sizeof(waveFormat_basic));
+  m_WaveFormatEx.cbSize = 0;
 
   m_nNumSamples = m_WaveDataSize / (m_WaveFormatEx.nBlockAlign / m_WaveFormatEx.nChannels);
 

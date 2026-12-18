@@ -19,7 +19,7 @@
 # FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 # DEALINGS IN THE SOFTWARE.
 
-cmake_minimum_required(VERSION 3.10.0)
+cmake_minimum_required(VERSION 3.13.0)
 
 project(NvAudioEffectsSampleApps CXX)
 
@@ -39,18 +39,28 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
 set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/" ${CMAKE_MODULE_PATH})
 
-if(DEFINED ENV{AFX_SDK_ROOT})
+if(DEFINED ENV{AFX_SDK_ROOT} AND NOT "$ENV{AFX_SDK_ROOT}" STREQUAL "")
     message(STATUS "Environment variable AFX_SDK_ROOT found: $ENV{AFX_SDK_ROOT}")
+    # The environment is authoritative, including when reusing a build tree
+    # previously configured against another SDK release (NVBug 7038853).
+    file(TO_CMAKE_PATH "$ENV{AFX_SDK_ROOT}" AFX_SDK_ROOT)
+    set(AFX_SDK_ROOT "${AFX_SDK_ROOT}" CACHE PATH "Path to AFX SDK root" FORCE)
+elseif(AFX_SDK_ROOT)
+    message(STATUS "Using configured AFX_SDK_ROOT: ${AFX_SDK_ROOT}")
 else()
     message(STATUS "Environment variable AFX_SDK_ROOT Not found. Trying to find the AFX SDK")
     find_package(AFXSDK REQUIRED)
 endif()
 
-if(DEFINED ENV{AFX_SDK_ROOT})
-    set(AFX_SDK_ROOT "$ENV{AFX_SDK_ROOT}" CACHE PATH "Path to AFX SDK root")
-else()
-    message(FATAL_ERROR "AFX_SDK_ROOT Not found. Please set the environment variable AFX_SDK_ROOT before running CMake.")
-endif()
+# Never fall back to another installation for an incomplete selected SDK.
+foreach(SDK_FILE include/nvAudioEffects.h lib/NVAudioEffects.lib bin/NVAudioEffects.dll version.h)
+    if(NOT EXISTS "${AFX_SDK_ROOT}/${SDK_FILE}")
+        message(FATAL_ERROR
+            "AFX_SDK_ROOT='${AFX_SDK_ROOT}' is missing ${SDK_FILE}. "
+            "Select a complete AFX SDK using the AFX_SDK_ROOT environment variable "
+            "or CMake cache entry, then configure again.")
+    endif()
+endforeach()
 
 message(STATUS "AFX_SDK_ROOT = ${AFX_SDK_ROOT}")
 
@@ -67,12 +77,11 @@ find_package(AFXSDKFeatures REQUIRED)
 
 # Add target for NvAudioEffectsSampleApps
 add_library(NvAudioEffectsSampleApps INTERFACE)
-target_include_directories(NvAudioEffectsSampleApps INTERFACE ${AFX_SDK_ROOT}/include)
-target_include_directories(NvAudioEffectsSampleApps INTERFACE ${AFX_SDK_ROOT}/features)
-link_directories(${AFX_SDK_ROOT}/lib)
+target_include_directories(NvAudioEffectsSampleApps INTERFACE "${AFX_SDK_ROOT}/include")
+target_include_directories(NvAudioEffectsSampleApps INTERFACE "${AFX_SDK_ROOT}/features")
 
 target_link_libraries(NvAudioEffectsSampleApps INTERFACE
-    ${AFX_SDK_ROOT}/lib/NVAudioEffects.lib)
+    "${AFX_SDK_ROOT}/lib/NVAudioEffects.lib")
 
 add_subdirectory(apps)
 
