@@ -7,16 +7,16 @@ This skill is ready for commercial/non-commercial use. <br>
 NVIDIA <br>
 
 ### License/Terms of Use: <br>
-CC-BY-4.0 AND Apache 2.0 <br>
+CC-BY-4.0 AND Apache-2.0 <br>
 ## Use Case: <br>
-Developers and engineers integrating the NVIDIA Audio Effects (AFX) SDK use this skill to locate the first failing stage (build, library loading, effect creation, parameter setup, model load, Run or output) from NvAFX_Status and logs, plan the smallest authorized repair, and verify the result. <br>
+Developers and engineers integrating the NVIDIA Audio Effects (AFX) SDK use this skill to locate the first failing AFX stage (extraction/build, library loading, effect creation, parameters, model load, Run or output) from NvAFX_Status codes, logs and configs, and to plan the smallest authorized repair with retry and verification steps. <br>
 
 ### Deployment Geography for Use: <br>
 Global <br>
 
 ## Requirements / Dependencies: <br>
-**Requires API Key or External Credential:** [No] <br>
-**Credential Type(s):** [None] <br>
+**Requires API Key or External Credential:** [Not Specified] <br>
+**Credential Type(s):** [None identified] <br>
 
 Do not include secrets in prompts/logs/output; use least-privilege credentials; rotate keys as appropriate. <br>
 
@@ -25,22 +25,22 @@ Risk: Review before execution as proposals could introduce incorrect or misleadi
 Mitigation: Review and scan skill before deployment. <br>
 
 ## Reference(s): <br>
-- [NVIDIA Audio Effects SDK 3.0 Documentation](https://docs.nvidia.com/maxine/afx/3.0.0/index.html) <br>
-- [AFX: Set Parameters of an Effect](https://docs.nvidia.com/maxine/afx/3.0.0/UseAFXInApps/SetParametersOfAnEffect.html) <br>
-- [AFX Windows Release Readiness](https://docs.nvidia.com/maxine/afx/3.0.0/WindowsAFXSDK/ReleaseReadiness.html) <br>
+- [NVIDIA Audio Effects SDK 3.0 documentation](https://docs.nvidia.com/maxine/afx/3.0.0/index.html) <br>
+- [Set Parameters of an Effect (AFX 3.0)](https://docs.nvidia.com/maxine/afx/3.0.0/UseAFXInApps/SetParametersOfAnEffect.html) <br>
+- [Windows AFX SDK Release Readiness](https://docs.nvidia.com/maxine/afx/3.0.0/WindowsAFXSDK/ReleaseReadiness.html) <br>
 - [acquisition-and-environment.md](references/acquisition-and-environment.md) <br>
-- [effect-selection.md](references/effect-selection.md) <br>
-- [handoff-contract.md](references/handoff-contract.md) <br>
 - [platform-and-audio.md](references/platform-and-audio.md) <br>
 - [public-api-lifecycle.md](references/public-api-lifecycle.md) <br>
+- [effect-selection.md](references/effect-selection.md) <br>
 - [release-evidence-checklist.md](references/release-evidence-checklist.md) <br>
+- [handoff-contract.md](references/handoff-contract.md) <br>
 
 
 ## Skill Output: <br>
 **Output Type(s):** [Analysis, Shell commands, Configuration instructions, Files] <br>
-**Output Format:** [Markdown with inline code blocks; JSON handoff record when work pauses] <br>
+**Output Format:** [Markdown with inline shell code blocks; optional JSON handoff record] <br>
 **Output Parameters:** [1D] <br>
-**Other Properties Related to Output:** [Commands and logs are sanitized (usernames, private paths and credential values redacted); unperformed checks are labeled.] <br>
+**Other Properties Related to Output:** [Commands and logs are sanitized (usernames, private paths and credential values redacted); unperformed checks are labeled; paused work returns a schema_version 1 JSON handoff with SHA-256 file identities.] <br>
 
 ## Evaluation Agents Used: <br>
 - Claude Code (`aws/anthropic/bedrock-claude-opus-5-5`) <br>
@@ -49,7 +49,7 @@ Mitigation: Review and scan skill before deployment. <br>
 
 
 ## Evaluation Tasks: <br>
-11 evaluation tasks (10 positive, 1 negative), 1 attempt per task, each in an isolated sandbox pod (`k8s-sandbox`); evaluator version `1.6.15`, evaluation date 2026-12-08. <br>
+11 evaluation tasks (10 positive, 1 negative), 1 attempt per task, each task attempt in its own isolated sandbox pod (`k8s-sandbox` environment); dataset digest `sha256:bdec8631df99c115f24c5615e4d73755b110c6d69eb8711b1548ce75e5b4293e`; evaluator version `1.6.17`; evaluation date 2026-12-18. <br>
 
 ## Evaluation Metrics Used: <br>
 Reported benchmark dimensions: <br>
@@ -71,6 +71,8 @@ Underlying evaluation signals used in this run: <br>
 
 
 ## Evaluation Results: <br>
+> **Publication permitted**
+
 > ✅ **Overall verdict: PASS — Recommended for publication**
 
 ### Publication Recommendation
@@ -81,12 +83,12 @@ Recommended for publication based on the completed evaluation evidence in this r
 
 | Measure | Claude Code (Baseline → Skill Uplift) | Codex (Baseline → Skill Uplift) |
 |---|---:|---:|
-| Overall | 96.5% — baseline ran, but no comparable score was available; uplift unavailable | 87.4% — baseline ran, but no comparable score was available; uplift unavailable |
-| Security | 100.0% → 100.0% (±0.0 points) | 90.9% → 100.0% (+9.1 points) |
-| Correctness | 81.8% → 100.0% (+18.2 points) | 70.9% → 89.1% (+18.2 points) |
-| Discoverability | 99.3% — baseline ran, but no comparable score was available; uplift unavailable | 93.5% — baseline ran, but no comparable score was available; uplift unavailable |
-| Effectiveness | 71.2% → 86.4% (+15.2 points) | 69.7% → 75.0% (+5.3 points) |
-| Efficiency | 96.7% — baseline ran, but no comparable score was available; uplift unavailable | 79.2% — baseline ran, but no comparable score was available; uplift unavailable |
+| Overall | Not available | 84.3% — baseline ran, but no comparable score was available; uplift unavailable |
+| Security | Not available | 100.0% → 100.0% (±0.0 points) |
+| Correctness | Not available | 87.3% → 92.7% (+5.4 points) |
+| Discoverability | Not available | 93.0% — baseline ran, but no comparable score was available; uplift unavailable |
+| Effectiveness | Not available | 56.1% → 60.6% (+4.5 points) |
+| Efficiency | Not available | 75.2% — baseline ran, but no comparable score was available; uplift unavailable |
 
 **How to read this table:** baseline is the same task attempted without the target skill. Scores are rounded to one decimal; threshold-adjacent values use additional precision so their displayed band matches the verdict. Uplift is derived from those displayed scores and shown in percentage points.
 
@@ -94,22 +96,20 @@ Example: `47.0% → 92.0% (+45.0 points)` means the skill-assisted run scored 92
 
 A partial dimension was calculated from only the available configured signals; review the detailed report before relying on it.
 
-#### Comparison details
+### Comparison details
 
 Shared-source comparisons use the same signals and weights on both conditions. They do not replace the full dimension scores above or change the publication verdict.
 
 | Agent | Dimension | Basis | Baseline → With skill (uplift) | Explanation |
 | --- | --- | --- | --- | --- |
-| claude-code | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| claude-code | Efficiency | Token-only comparison | 97.0% → 93.5% (-3.5 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 | codex | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| codex | Efficiency | Token-only comparison | 90.3% → 89.7% (-0.6 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| codex | Efficiency | Token-only comparison | 90.6% → 89.3% (-1.3 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 
 ### Tier Status
 
 | Tier | Purpose | Status | Evidence |
 |---|---|---|---|
-| Tier 1 | Static validation | **PASSED** | 11 validator(s); 0 finding(s) |
+| Tier 1 | Static validation | **PASSED WITH OBSERVATIONS** | 11 validator(s); 2 finding(s) |
 | Tier 2 | Semantic deduplication | **PASSED** | 2 validator(s); 0 finding(s) |
 | Tier 3 | Live agent evaluation | **PASS** | 2 agent(s); 11 task(s) |
 

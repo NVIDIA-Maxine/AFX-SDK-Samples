@@ -1,5 +1,7 @@
 # Skill Benchmark: ai4m-afx-sdk-troubleshoot
 
+> **Publication permitted**
+
 > ✅ **Overall verdict: PASS — Recommended for publication**
 
 ## Publication Recommendation
@@ -10,8 +12,8 @@ Recommended for publication based on the completed evaluation evidence in this r
 
 - Skill: `ai4m-afx-sdk-troubleshoot`
 - Validation status: `passed`
-- Evaluation date: 2026-12-08
-- Evaluator version: `1.6.15`
+- Evaluation date: 2026-12-18
+- Evaluator version: `1.6.17`
 - Agents: Claude Code (`aws/anthropic/bedrock-claude-opus-5-5`), Codex (`openai/openai/gpt-6.1-sol`)
 - Tasks: 11 evaluation tasks (10 positive, 1 negative)
 - Dataset digest: `sha256:bdec8631df99c115f24c5615e4d73755b110c6d69eb8711b1548ce75e5b4293e` (skill-evaluator-dataset-snapshot/1)
@@ -19,8 +21,8 @@ Recommended for publication based on the completed evaluation evidence in this r
 - Environment: `k8s-sandbox`
 - Tier 2 evidence: required for publication
 - Tier 3 evidence: required for publication
-- Tier 3 run ID: `20261208_091659_1897_eaa7f1dd7742`
-- Source digest: `sha256:0d7f2ea8fb8a41dae0fcc944abcb1f0307986b55c4f8a011e3cec1eae06190c0` (skill-evaluator-source-tree/2)
+- Tier 3 run ID: `20261218_172109_3073_813e28f167a3`
+- Source digest: `sha256:86a9d5f507d7ceda754109b14ff8f0ad696ad0916695918a1ecd97f9b2405006` (skill-evaluator-source-tree/2)
 - To reproduce this CI attempt policy, pass `--n-attempts 1 --no-stop-on-pass` to override `evals/config.yml`.
 
 Each task attempt ran in its own isolated sandbox pod.
@@ -31,11 +33,11 @@ SkillSpector provider, model, analyzer revision, and determinism evidence retain
 
 | Skill | Provider | Adapter | Analyzer | Model | Revision | Determinism |
 | --- | --- | --- | --- | --- | --- | --- |
-| ai4m-afx-sdk-troubleshoot | not recorded | openai | mcp_tool_poisoning | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
-| ai4m-afx-sdk-troubleshoot | not recorded | openai | semantic_developer_intent | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
-| ai4m-afx-sdk-troubleshoot | not recorded | openai | semantic_quality_policy | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
-| ai4m-afx-sdk-troubleshoot | not recorded | openai | semantic_security_discovery | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
-| ai4m-afx-sdk-troubleshoot | not recorded | openai | meta_analyzer | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
+| ai4m-afx-sdk-troubleshoot | not recorded | openai | mcp_tool_poisoning | `openai/openai/gpt-6.1-sol` | `2.13.5` | nondeterministic / provider_defaults |
+| ai4m-afx-sdk-troubleshoot | not recorded | openai | semantic_developer_intent | `openai/openai/gpt-6.1-sol` | `2.13.5` | nondeterministic / provider_defaults |
+| ai4m-afx-sdk-troubleshoot | not recorded | openai | semantic_quality_policy | `openai/openai/gpt-6.1-sol` | `2.13.5` | nondeterministic / provider_defaults |
+| ai4m-afx-sdk-troubleshoot | not recorded | openai | semantic_security_discovery | `openai/openai/gpt-6.1-sol` | `2.13.5` | nondeterministic / provider_defaults |
+| ai4m-afx-sdk-troubleshoot | not recorded | openai | meta_analyzer | `openai/openai/gpt-6.1-sol` | `2.13.5` | nondeterministic / provider_defaults |
 
 - Controls for `ai4m-afx-sdk-troubleshoot`: temperature=not set (source=provider_default, forwarded=no); seed=not set (source=unset, forwarded=no); reasoning_effort=not set (source=provider_default, forwarded=no)
 
@@ -53,12 +55,12 @@ The three-tier evaluation checks whether the skill:
 
 | Measure | Claude Code (Baseline → Skill Uplift) | Codex (Baseline → Skill Uplift) |
 |---|---:|---:|
-| Overall | 96.5% — baseline ran, but no comparable score was available; uplift unavailable | 87.4% — baseline ran, but no comparable score was available; uplift unavailable |
-| Security | 100.0% → 100.0% (±0.0 points) | 90.9% → 100.0% (+9.1 points) |
-| Correctness | 81.8% → 100.0% (+18.2 points) | 70.9% → 89.1% (+18.2 points) |
-| Discoverability | 99.3% — baseline ran, but no comparable score was available; uplift unavailable | 93.5% — baseline ran, but no comparable score was available; uplift unavailable |
-| Effectiveness | 71.2% → 86.4% (+15.2 points) | 69.7% → 75.0% (+5.3 points) |
-| Efficiency | 96.7% — baseline ran, but no comparable score was available; uplift unavailable | 79.2% — baseline ran, but no comparable score was available; uplift unavailable |
+| Overall | Not available | 84.3% — baseline ran, but no comparable score was available; uplift unavailable |
+| Security | Not available | 100.0% → 100.0% (±0.0 points) |
+| Correctness | Not available | 87.3% → 92.7% (+5.4 points) |
+| Discoverability | Not available | 93.0% — baseline ran, but no comparable score was available; uplift unavailable |
+| Effectiveness | Not available | 56.1% → 60.6% (+4.5 points) |
+| Efficiency | Not available | 75.2% — baseline ran, but no comparable score was available; uplift unavailable |
 
 **How to read this table:** baseline is the same task attempted without the target skill. Scores are rounded to one decimal; threshold-adjacent values use additional precision so their displayed band matches the verdict. Uplift is derived from those displayed scores and shown in percentage points.
 
@@ -72,10 +74,8 @@ Shared-source comparisons use the same signals and weights on both conditions. T
 
 | Agent | Dimension | Basis | Baseline → With skill (uplift) | Explanation |
 | --- | --- | --- | --- | --- |
-| claude-code | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| claude-code | Efficiency | Token-only comparison | 97.0% → 93.5% (-3.5 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 | codex | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| codex | Efficiency | Token-only comparison | 90.3% → 89.7% (-0.6 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| codex | Efficiency | Token-only comparison | 90.6% → 89.3% (-1.3 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 
 ## Token Usage
 
@@ -83,31 +83,31 @@ Actual Tier 3 execution usage is reported for every observed agent/case pair and
 
 | Agent | Dataset case | With skill | Without skill | Delta | Change | Coverage |
 |---|---|---:|---:|---:|---:|---|
-| claude-code | All cases | 1,236,317 | 925,932 | +310,385 | +33.52% | skill 11/11; base 11/11 |
-| claude-code | afx-sdk-troubleshoot-arm64-cache | 156,482 | 74,920 | +81,562 | +108.87% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-troubleshoot-chat-only-capabilities | 56,474 | 24,791 | +31,683 | +127.80% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-troubleshoot-empty-output | 56,244 | 24,562 | +31,682 | +128.99% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-troubleshoot-extraction-discovery | 198,809 | 151,052 | +47,757 | +31.62% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-troubleshoot-linux-library | 125,844 | 101,424 | +24,420 | +24.08% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-troubleshoot-linux-open-files | 153,450 | 100,207 | +53,243 | +53.13% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-troubleshoot-model-version | 121,882 | 99,922 | +21,960 | +21.98% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-troubleshoot-n1x-load | 161,172 | 74,870 | +86,302 | +115.27% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-troubleshoot-negative-general | 24,818 | 74,198 | -49,380 | -66.55% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-troubleshoot-wav-rate | 89,660 | 125,802 | -36,142 | -28.73% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-troubleshoot-windows-loader | 91,482 | 74,184 | +17,298 | +23.32% | skill 1/1; base 1/1 |
-| codex | All cases | 600,090 | 427,375 | +172,715 | +40.41% | skill 11/11; base 11/11 |
-| codex | afx-sdk-troubleshoot-arm64-cache | 72,305 | 50,472 | +21,833 | +43.26% | skill 1/1; base 1/1 |
-| codex | afx-sdk-troubleshoot-chat-only-capabilities | 29,572 | 13,468 | +16,104 | +119.57% | skill 1/1; base 1/1 |
-| codex | afx-sdk-troubleshoot-empty-output | 69,092 | 17,640 | +51,452 | +291.68% | skill 1/1; base 1/1 |
-| codex | afx-sdk-troubleshoot-extraction-discovery | 52,773 | 51,762 | +1,011 | +1.95% | skill 1/1; base 1/1 |
-| codex | afx-sdk-troubleshoot-linux-library | 52,546 | 46,506 | +6,040 | +12.99% | skill 1/1; base 1/1 |
-| codex | afx-sdk-troubleshoot-linux-open-files | 52,722 | 39,890 | +12,832 | +32.17% | skill 1/1; base 1/1 |
-| codex | afx-sdk-troubleshoot-model-version | 77,038 | 27,263 | +49,775 | +182.57% | skill 1/1; base 1/1 |
-| codex | afx-sdk-troubleshoot-n1x-load | 51,064 | 45,438 | +5,626 | +12.38% | skill 1/1; base 1/1 |
-| codex | afx-sdk-troubleshoot-negative-general | 13,399 | 13,295 | +104 | +0.78% | skill 1/1; base 1/1 |
-| codex | afx-sdk-troubleshoot-wav-rate | 52,279 | 49,325 | +2,954 | +5.99% | skill 1/1; base 1/1 |
-| codex | afx-sdk-troubleshoot-windows-loader | 77,300 | 72,316 | +4,984 | +6.89% | skill 1/1; base 1/1 |
-| ALL AGENTS | Dataset aggregate | 1,836,407 | 1,353,307 | +483,100 | +35.70% | skill 22/22; base 22/22 |
+| claude-code | All cases | 738,940 | 498,810 | +240,130 | +48.14% | skill 11/11; base 11/11 |
+| claude-code | afx-sdk-troubleshoot-arm64-cache | 0 | 0 | +0 | N/A | skill 1/1; base 1/1; Baseline total tokens are zero; percentage change is undefined. |
+| claude-code | afx-sdk-troubleshoot-chat-only-capabilities | 0 | 0 | +0 | N/A | skill 1/1; base 1/1; Baseline total tokens are zero; percentage change is undefined. |
+| claude-code | afx-sdk-troubleshoot-empty-output | 0 | 24,596 | -24,596 | -100.00% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-troubleshoot-extraction-discovery | 0 | 0 | +0 | N/A | skill 1/1; base 1/1; Baseline total tokens are zero; percentage change is undefined. |
+| claude-code | afx-sdk-troubleshoot-linux-library | 153,297 | 74,178 | +79,119 | +106.66% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-troubleshoot-linux-open-files | 156,732 | 99,976 | +56,756 | +56.77% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-troubleshoot-model-version | 24,137 | 100,219 | -76,082 | -75.92% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-troubleshoot-n1x-load | 125,621 | 0 | +125,621 | N/A | skill 1/1; base 1/1; Baseline total tokens are zero; percentage change is undefined. |
+| claude-code | afx-sdk-troubleshoot-negative-general | 24,861 | 49,330 | -24,469 | -49.60% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-troubleshoot-wav-rate | 89,644 | 100,596 | -10,952 | -10.89% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-troubleshoot-windows-loader | 164,648 | 49,915 | +114,733 | +229.86% | skill 1/1; base 1/1 |
+| codex | All cases | 613,953 | 432,847 | +181,106 | +41.84% | skill 11/11; base 11/11 |
+| codex | afx-sdk-troubleshoot-arm64-cache | 72,103 | 54,920 | +17,183 | +31.29% | skill 1/1; base 1/1 |
+| codex | afx-sdk-troubleshoot-chat-only-capabilities | 33,895 | 13,608 | +20,287 | +149.08% | skill 1/1; base 1/1 |
+| codex | afx-sdk-troubleshoot-empty-output | 51,453 | 17,751 | +33,702 | +189.86% | skill 1/1; base 1/1 |
+| codex | afx-sdk-troubleshoot-extraction-discovery | 56,922 | 53,332 | +3,590 | +6.73% | skill 1/1; base 1/1 |
+| codex | afx-sdk-troubleshoot-linux-library | 52,491 | 57,385 | -4,894 | -8.53% | skill 1/1; base 1/1 |
+| codex | afx-sdk-troubleshoot-linux-open-files | 73,603 | 58,072 | +15,531 | +26.74% | skill 1/1; base 1/1 |
+| codex | afx-sdk-troubleshoot-model-version | 76,548 | 41,318 | +35,230 | +85.27% | skill 1/1; base 1/1 |
+| codex | afx-sdk-troubleshoot-n1x-load | 52,462 | 25,709 | +26,753 | +104.06% | skill 1/1; base 1/1 |
+| codex | afx-sdk-troubleshoot-negative-general | 13,465 | 17,666 | -4,201 | -23.78% | skill 1/1; base 1/1 |
+| codex | afx-sdk-troubleshoot-wav-rate | 52,193 | 49,383 | +2,810 | +5.69% | skill 1/1; base 1/1 |
+| codex | afx-sdk-troubleshoot-windows-loader | 78,818 | 43,703 | +35,115 | +80.35% | skill 1/1; base 1/1 |
+| ALL AGENTS | Dataset aggregate | 1,352,893 | 931,657 | +421,236 | +45.21% | skill 22/22; base 22/22 |
 
 Prompt tokens include cached reads, so total tokens are `prompt + completion` (cached is not added twice). The Efficiency score uses `(prompt - cached) + completion`. Change is `100 * (with - without) / without`; negative means fewer tokens. N/A comparisons include their reason in the coverage column; coverage is never estimated.
 
@@ -115,7 +115,7 @@ Prompt tokens include cached reads, so total tokens are `prompt + completion` (c
 
 | Tier | Purpose | Status | Evidence |
 |---|---|---|---|
-| Tier 1 | Static validation | **PASSED** | 11 validator(s); 0 finding(s) |
+| Tier 1 | Static validation | **PASSED WITH OBSERVATIONS** | 11 validator(s); 2 finding(s) |
 | Tier 2 | Semantic deduplication | **PASSED** | 2 validator(s); 0 finding(s) |
 | Tier 3 | Live agent evaluation | **PASS** | 2 agent(s); 11 task(s) |
 
@@ -124,17 +124,8 @@ Prompt tokens include cached reads, so total tokens are `prompt + completion` (c
 <details>
 <summary>Show detailed findings and successful checks</summary>
 
-- Schema & Repository Governance: Found skill manifest: SKILL.md
-- Semantic Version Validation: Valid semantic version: 3.1.0
-- Security Scan: No security vulnerabilities detected (secrets, API keys, credentials)
-- PII Scan: Scanning 7 files for PII
-- Code Integrity & Hygiene: Checking 7 markdown files for dead links
-- Unicode Smuggling Detection: No invisible Unicode characters detected in 7 file(s)
-- QUALITY: Score: 100.0/100 (Grade: A)
-- SCRIPT_LINT: No scripts/ directory found
-- Context Deduplication: Collected 7 file(s)
-- Inter-Skill Deduplication: Parsed skill 'ai4m-afx-sdk-troubleshoot': 146 char description
-- AGENT_EVAL: Tier 3 evaluation complete: verdict PASS; best agent claude-code
+- **MEDIUM** SECURITY/The chat-only manifest is contradicted by instructions to directly modify and restore local files. (SDI-1): Excessive Agency: The chat-only manifest is contradicted by instructions to directly modify and restore local files. (`SKILL.md:165`)
+- **MEDIUM** SECURITY/The checklist directs agent-run smoke tests despite the manifest's chat-only, user-run workflow. (SDI-1): Excessive Agency: The checklist directs agent-run smoke tests despite the manifest's chat-only, user-run workflow. (`references/release-evidence-checklist.md:23`)
 
 </details>
 

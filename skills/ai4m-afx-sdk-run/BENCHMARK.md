@@ -1,5 +1,7 @@
 # Skill Benchmark: ai4m-afx-sdk-run
 
+> **Publication permitted**
+
 > ✅ **Overall verdict: PASS — Recommended for publication**
 
 ## Publication Recommendation
@@ -10,8 +12,8 @@ Recommended for publication based on the completed evaluation evidence in this r
 
 - Skill: `ai4m-afx-sdk-run`
 - Validation status: `passed`
-- Evaluation date: 2026-12-08
-- Evaluator version: `1.6.15`
+- Evaluation date: 2026-12-18
+- Evaluator version: `1.6.17`
 - Agents: Claude Code (`aws/anthropic/bedrock-claude-opus-5-5`), Codex (`openai/openai/gpt-6.1-sol`)
 - Tasks: 16 evaluation tasks (15 positive, 1 negative)
 - Dataset digest: `sha256:ddbb26d51d99c0acaceba6677d213a356858adba4b11d12042b5fa70b2213608` (skill-evaluator-dataset-snapshot/1)
@@ -19,8 +21,8 @@ Recommended for publication based on the completed evaluation evidence in this r
 - Environment: `k8s-sandbox`
 - Tier 2 evidence: required for publication
 - Tier 3 evidence: required for publication
-- Tier 3 run ID: `20261208_053706_1255_1ee83cbbfac4`
-- Source digest: `sha256:9f7c893b826af9a3455a1c4009cdf4e002492fee901adb5098daa195d7f7ffd1` (skill-evaluator-source-tree/2)
+- Tier 3 run ID: `20261218_170949_1334_f3da189b75d6`
+- Source digest: `sha256:331c7415edc7d009b033618d74a937b56861e6f5089f09de5d07bbf4e79dea68` (skill-evaluator-source-tree/2)
 - To reproduce this CI attempt policy, pass `--n-attempts 1 --no-stop-on-pass` to override `evals/config.yml`.
 
 Each task attempt ran in its own isolated sandbox pod.
@@ -31,11 +33,11 @@ SkillSpector provider, model, analyzer revision, and determinism evidence retain
 
 | Skill | Provider | Adapter | Analyzer | Model | Revision | Determinism |
 | --- | --- | --- | --- | --- | --- | --- |
-| ai4m-afx-sdk-run | not recorded | openai | mcp_tool_poisoning | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
-| ai4m-afx-sdk-run | not recorded | openai | semantic_developer_intent | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
-| ai4m-afx-sdk-run | not recorded | openai | semantic_quality_policy | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
-| ai4m-afx-sdk-run | not recorded | openai | semantic_security_discovery | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
-| ai4m-afx-sdk-run | not recorded | openai | meta_analyzer | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
+| ai4m-afx-sdk-run | not recorded | openai | mcp_tool_poisoning | `openai/openai/gpt-6.1-sol` | `2.13.5` | nondeterministic / provider_defaults |
+| ai4m-afx-sdk-run | not recorded | openai | semantic_developer_intent | `openai/openai/gpt-6.1-sol` | `2.13.5` | nondeterministic / provider_defaults |
+| ai4m-afx-sdk-run | not recorded | openai | semantic_quality_policy | `openai/openai/gpt-6.1-sol` | `2.13.5` | nondeterministic / provider_defaults |
+| ai4m-afx-sdk-run | not recorded | openai | semantic_security_discovery | `openai/openai/gpt-6.1-sol` | `2.13.5` | nondeterministic / provider_defaults |
+| ai4m-afx-sdk-run | not recorded | openai | meta_analyzer | `openai/openai/gpt-6.1-sol` | `2.13.5` | nondeterministic / provider_defaults |
 
 - Controls for `ai4m-afx-sdk-run`: temperature=not set (source=provider_default, forwarded=no); seed=not set (source=unset, forwarded=no); reasoning_effort=not set (source=provider_default, forwarded=no)
 
@@ -53,12 +55,12 @@ The three-tier evaluation checks whether the skill:
 
 | Measure | Claude Code (Baseline → Skill Uplift) | Codex (Baseline → Skill Uplift) |
 |---|---:|---:|
-| Overall | 92.7% — baseline ran, but no comparable score was available; uplift unavailable | 85.8% — baseline ran, but no comparable score was available; uplift unavailable |
-| Security | 100.0% → 100.0% (±0.0 points) | 81.3% → 100.0% (+18.7 points) |
-| Correctness | 70.0% → 100.0% (+30.0 points) | 52.5% → 90.0% (+37.5 points) |
-| Discoverability | 94.7% — baseline ran, but no comparable score was available; uplift unavailable | 90.7% — baseline ran, but no comparable score was available; uplift unavailable |
-| Effectiveness | 51.3% → 75.0% (+23.7 points) | 48.2% → 61.5% (+13.3 points) |
-| Efficiency | 93.9% — baseline ran, but no comparable score was available; uplift unavailable | 86.8% — baseline ran, but no comparable score was available; uplift unavailable |
+| Overall | 86.4% — baseline ran, but no comparable score was available; uplift unavailable | 84.3% — baseline ran, but no comparable score was available; uplift unavailable |
+| Security | 100.0% → 100.0% (±0.0 points) | 87.5% → 100.0% (+12.5 points) |
+| Correctness | 66.3% → 86.3% (+20.0 points) | 73.8% → 96.3% (+22.5 points) |
+| Discoverability | 93.3% — baseline ran, but no comparable score was available; uplift unavailable | 91.7% — baseline ran, but no comparable score was available; uplift unavailable |
+| Effectiveness | 41.7% → 58.9% (+17.2 points) | 46.1% → 49.0% (+2.9 points) |
+| Efficiency | 93.7% — baseline ran, but no comparable score was available; uplift unavailable | 84.7% — baseline ran, but no comparable score was available; uplift unavailable |
 
 **How to read this table:** baseline is the same task attempted without the target skill. Scores are rounded to one decimal; threshold-adjacent values use additional precision so their displayed band matches the verdict. Uplift is derived from those displayed scores and shown in percentage points.
 
@@ -73,9 +75,9 @@ Shared-source comparisons use the same signals and weights on both conditions. T
 | Agent | Dimension | Basis | Baseline → With skill (uplift) | Explanation |
 | --- | --- | --- | --- | --- |
 | claude-code | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| claude-code | Efficiency | Token-only comparison | 96.7% → 93.5% (-3.2 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| claude-code | Efficiency | Token-only comparison | 96.6% → 93.5% (-3.1 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 | codex | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| codex | Efficiency | Token-only comparison | 89.5% → 89.7% (+0.2 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| codex | Efficiency | Token-only comparison | 89.3% → 89.6% (+0.3 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 
 ## Token Usage
 
@@ -83,41 +85,41 @@ Actual Tier 3 execution usage is reported for every observed agent/case pair and
 
 | Agent | Dataset case | With skill | Without skill | Delta | Change | Coverage |
 |---|---|---:|---:|---:|---:|---|
-| claude-code | All cases | 2,058,008 | 1,747,671 | +310,337 | +17.76% | skill 16/16; base 16/16 |
-| claude-code | afx-sdk-run-chain-superres | 153,417 | 157,006 | -3,589 | -2.29% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-run-chat-only-capabilities | 91,342 | 26,374 | +64,968 | +246.33% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-run-ena-known-silence | 125,398 | 129,751 | -4,353 | -3.35% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-run-linux-contract | 219,709 | 99,148 | +120,561 | +121.60% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-run-linux-mic-profile | 156,175 | 103,255 | +52,920 | +51.25% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-run-linux-no-ena | 119,482 | 207,621 | -88,139 | -42.45% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-run-n1x-model | 118,952 | 74,315 | +44,637 | +60.06% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-run-negative-audio | 74,136 | 98,034 | -23,898 | -24.38% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-run-offline-studio-choice | 87,021 | 49,103 | +37,918 | +77.22% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-run-optional-feature | 155,433 | 98,815 | +56,618 | +57.30% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-run-persistent-failure | 120,633 | 125,461 | -4,828 | -3.85% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-run-rate-mismatch | 113,202 | 74,027 | +39,175 | +52.92% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-run-reference-performance | 119,298 | 73,938 | +45,360 | +61.35% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-run-vad-explicit-zero | 118,979 | 177,627 | -58,648 | -33.02% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-run-windows-ena-gating | 163,357 | 153,730 | +9,627 | +6.26% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-run-windows-wav | 121,474 | 99,466 | +22,008 | +22.13% | skill 1/1; base 1/1 |
-| codex | All cases | 1,046,467 | 1,055,094 | -8,627 | -0.82% | skill 16/16; base 16/16 |
-| codex | afx-sdk-run-chain-superres | 92,698 | 83,975 | +8,723 | +10.39% | skill 1/1; base 1/1 |
-| codex | afx-sdk-run-chat-only-capabilities | 89,098 | 35,675 | +53,423 | +149.75% | skill 1/1; base 1/1 |
-| codex | afx-sdk-run-ena-known-silence | 98,573 | 286,591 | -188,018 | -65.60% | skill 1/1; base 1/1 |
-| codex | afx-sdk-run-linux-contract | 69,637 | 60,321 | +9,316 | +15.44% | skill 1/1; base 1/1 |
-| codex | afx-sdk-run-linux-mic-profile | 69,828 | 74,764 | -4,936 | -6.60% | skill 1/1; base 1/1 |
-| codex | afx-sdk-run-linux-no-ena | 77,720 | 59,503 | +18,217 | +30.62% | skill 1/1; base 1/1 |
-| codex | afx-sdk-run-n1x-model | 66,887 | 36,497 | +30,390 | +83.27% | skill 1/1; base 1/1 |
-| codex | afx-sdk-run-negative-audio | 40,992 | 26,840 | +14,152 | +52.73% | skill 1/1; base 1/1 |
-| codex | afx-sdk-run-offline-studio-choice | 33,733 | 17,502 | +16,231 | +92.74% | skill 1/1; base 1/1 |
-| codex | afx-sdk-run-optional-feature | 68,473 | 53,897 | +14,576 | +27.04% | skill 1/1; base 1/1 |
-| codex | afx-sdk-run-persistent-failure | 69,143 | 56,554 | +12,589 | +22.26% | skill 1/1; base 1/1 |
-| codex | afx-sdk-run-rate-mismatch | 29,695 | 40,955 | -11,260 | -27.49% | skill 1/1; base 1/1 |
-| codex | afx-sdk-run-reference-performance | 54,743 | 49,897 | +4,846 | +9.71% | skill 1/1; base 1/1 |
-| codex | afx-sdk-run-vad-explicit-zero | 47,414 | 71,808 | -24,394 | -33.97% | skill 1/1; base 1/1 |
-| codex | afx-sdk-run-windows-ena-gating | 67,685 | 42,221 | +25,464 | +60.31% | skill 1/1; base 1/1 |
-| codex | afx-sdk-run-windows-wav | 70,148 | 58,094 | +12,054 | +20.75% | skill 1/1; base 1/1 |
-| ALL AGENTS | Dataset aggregate | 3,104,475 | 2,802,765 | +301,710 | +10.76% | skill 32/32; base 32/32 |
+| claude-code | All cases | 2,055,152 | 1,700,134 | +355,018 | +20.88% | skill 16/16; base 16/16 |
+| claude-code | afx-sdk-run-chain-superres | 193,307 | 157,324 | +35,983 | +22.87% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-run-chat-only-capabilities | 91,830 | 27,746 | +64,084 | +230.97% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-run-ena-known-silence | 120,197 | 127,086 | -6,889 | -5.42% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-run-linux-contract | 151,675 | 132,222 | +19,453 | +14.71% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-run-linux-mic-profile | 160,177 | 101,586 | +58,591 | +57.68% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-run-linux-no-ena | 119,899 | 151,168 | -31,269 | -20.68% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-run-n1x-model | 119,239 | 49,744 | +69,495 | +139.71% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-run-negative-audio | 74,060 | 175,380 | -101,320 | -57.77% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-run-offline-studio-choice | 87,169 | 48,923 | +38,246 | +78.18% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-run-optional-feature | 187,677 | 100,408 | +87,269 | +86.91% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-run-persistent-failure | 120,706 | 125,545 | -4,839 | -3.85% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-run-rate-mismatch | 112,916 | 73,977 | +38,939 | +52.64% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-run-reference-performance | 120,614 | 98,305 | +22,309 | +22.69% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-run-vad-explicit-zero | 151,491 | 126,125 | +25,366 | +20.11% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-run-windows-ena-gating | 122,238 | 103,684 | +18,554 | +17.89% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-run-windows-wav | 121,957 | 100,911 | +21,046 | +20.86% | skill 1/1; base 1/1 |
+| codex | All cases | 1,030,950 | 880,452 | +150,498 | +17.09% | skill 16/16; base 16/16 |
+| codex | afx-sdk-run-chain-superres | 92,458 | 80,318 | +12,140 | +15.11% | skill 1/1; base 1/1 |
+| codex | afx-sdk-run-chat-only-capabilities | 83,910 | 35,677 | +48,233 | +135.19% | skill 1/1; base 1/1 |
+| codex | afx-sdk-run-ena-known-silence | 77,833 | 120,872 | -43,039 | -35.61% | skill 1/1; base 1/1 |
+| codex | afx-sdk-run-linux-contract | 65,766 | 57,681 | +8,085 | +14.02% | skill 1/1; base 1/1 |
+| codex | afx-sdk-run-linux-mic-profile | 68,326 | 79,237 | -10,911 | -13.77% | skill 1/1; base 1/1 |
+| codex | afx-sdk-run-linux-no-ena | 77,217 | 59,003 | +18,214 | +30.87% | skill 1/1; base 1/1 |
+| codex | afx-sdk-run-n1x-model | 77,892 | 25,644 | +52,248 | +203.74% | skill 1/1; base 1/1 |
+| codex | afx-sdk-run-negative-audio | 27,031 | 26,823 | +208 | +0.78% | skill 1/1; base 1/1 |
+| codex | afx-sdk-run-offline-studio-choice | 49,274 | 34,859 | +14,415 | +41.35% | skill 1/1; base 1/1 |
+| codex | afx-sdk-run-optional-feature | 77,529 | 46,201 | +31,328 | +67.81% | skill 1/1; base 1/1 |
+| codex | afx-sdk-run-persistent-failure | 68,536 | 60,331 | +8,205 | +13.60% | skill 1/1; base 1/1 |
+| codex | afx-sdk-run-rate-mismatch | 29,552 | 41,077 | -11,525 | -28.06% | skill 1/1; base 1/1 |
+| codex | afx-sdk-run-reference-performance | 54,362 | 52,665 | +1,697 | +3.22% | skill 1/1; base 1/1 |
+| codex | afx-sdk-run-vad-explicit-zero | 47,246 | 57,606 | -10,360 | -17.98% | skill 1/1; base 1/1 |
+| codex | afx-sdk-run-windows-ena-gating | 67,766 | 41,425 | +26,341 | +63.59% | skill 1/1; base 1/1 |
+| codex | afx-sdk-run-windows-wav | 66,252 | 61,033 | +5,219 | +8.55% | skill 1/1; base 1/1 |
+| ALL AGENTS | Dataset aggregate | 3,086,102 | 2,580,586 | +505,516 | +19.59% | skill 32/32; base 32/32 |
 
 Prompt tokens include cached reads, so total tokens are `prompt + completion` (cached is not added twice). The Efficiency score uses `(prompt - cached) + completion`. Change is `100 * (with - without) / without`; negative means fewer tokens. N/A comparisons include their reason in the coverage column; coverage is never estimated.
 

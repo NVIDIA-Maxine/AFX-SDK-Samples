@@ -9,7 +9,7 @@ NVIDIA <br>
 ### License/Terms of Use: <br>
 CC-BY-4.0 AND Apache-2.0 <br>
 ## Use Case: <br>
-Developers and engineers use this skill to write, fix, or review C/C++ applications that call the NVIDIA Audio Effects (AFX) SDK NvAFX_* APIs, including effect configuration, buffer sizing, stream/clip lifecycle, and audio sample I/O. <br>
+Developers and engineers use this skill to write, fix, or review C/C++ application code that calls the NVIDIA Audio Effects (AFX) SDK NvAFX_* API, covering effect configuration, correctly sized float buffers, stream/reset lifecycle, and handle release. <br>
 
 ### Deployment Geography for Use: <br>
 Global <br>
@@ -25,19 +25,19 @@ Risk: Review before execution as proposals could introduce incorrect or misleadi
 Mitigation: Review and scan skill before deployment. <br>
 
 ## Reference(s): <br>
-- [references/effect-selection.md](references/effect-selection.md) <br>
-- [references/platform-and-audio.md](references/platform-and-audio.md) <br>
-- [references/public-api-lifecycle.md](references/public-api-lifecycle.md) <br>
-- [references/release-evidence-checklist.md](references/release-evidence-checklist.md) <br>
-- [NVIDIA Maxine AFX 3.0.0 Guide](https://docs.nvidia.com/maxine/afx/3.0.0/index.html) <br>
+- [Using the public AFX API](references/public-api-lifecycle.md) <br>
+- [Platform, sample and audio checks](references/platform-and-audio.md) <br>
+- [Choosing an audio effect](references/effect-selection.md) <br>
+- [Sources and output validation](references/release-evidence-checklist.md) <br>
+- [NVIDIA Audio Effects SDK 3.0.0 Guide](https://docs.nvidia.com/maxine/afx/3.0.0/index.html) <br>
 - [AFX: Set Parameters of an Effect](https://docs.nvidia.com/maxine/afx/3.0.0/UseAFXInApps/SetParametersOfAnEffect.html) <br>
 
 
 ## Skill Output: <br>
-**Output Type(s):** [Code, Analysis, Shell commands, Configuration instructions] <br>
+**Output Type(s):** [Code, Analysis, Shell commands] <br>
 **Output Format:** [Markdown with inline C/C++ and shell code blocks] <br>
 **Output Parameters:** [1D] <br>
-**Other Properties Related to Output:** [Reports build status (not built, build failed, compiles) and execution status (not run, run failed, run unverified, tested); unfinished work may include a JSON development handoff.] <br>
+**Other Properties Related to Output:** [Reports build status (not built, build failed, compiles) and execution status (not run, run failed, run unverified, tested); may produce a JSON development handoff for unfinished work.] <br>
 
 ## Evaluation Agents Used: <br>
 - Claude Code (`aws/anthropic/bedrock-claude-opus-5-5`) <br>
@@ -46,7 +46,7 @@ Mitigation: Review and scan skill before deployment. <br>
 
 
 ## Evaluation Tasks: <br>
-17 evaluation tasks (16 positive, 1 negative); 1 attempt per task, each in its own isolated sandbox pod (`k8s-sandbox`), compared against a no-skill baseline. <br>
+17 evaluation tasks (16 positive, 1 negative), 1 attempt per task, each task attempt run in its own isolated sandbox pod (`k8s-sandbox` environment); evaluator version `1.6.17`, evaluation date 2026-12-18. <br>
 
 ## Evaluation Metrics Used: <br>
 Reported benchmark dimensions: <br>
@@ -57,17 +57,19 @@ Reported benchmark dimensions: <br>
 - Efficiency: Did it avoid wasted tool calls and token usage? Scored from `skill_efficiency` (50%) + `token_efficiency` (50%). <br>
 
 Underlying evaluation signals used in this run: <br>
-- `security`: Security: unsafe operations, secret leakage, and unauthorized access. <br>
-- `skill_execution`: Skill Execution: whether the expected skill was selected, decoys were avoided, and the workflow executed. <br>
-- `skill_efficiency`: Tool Productivity: tool-call productivity (legacy wire id; routing is scored under Discoverability). <br>
-- `accuracy`: Accuracy: final-answer correctness against the reference answer. <br>
-- `goal_accuracy`: Goal Accuracy: whether the user's goal was achieved. <br>
-- `behavior_check`: Behavior Check: whether the expected workflow behavior was followed. <br>
-- `token_efficiency`: Token Efficiency: actual uncached prompt plus completion usage (50% of Efficiency). <br>
+- `security`: (Security): unsafe operations, secret leakage, and unauthorized access. <br>
+- `skill_execution`: (Skill Execution): whether the expected skill was selected, decoys were avoided, and the workflow executed. <br>
+- `skill_efficiency`: (Tool Productivity): tool-call productivity (legacy wire id; routing is scored under Discoverability). <br>
+- `accuracy`: (Accuracy): final-answer correctness against the reference answer. <br>
+- `goal_accuracy`: (Goal Accuracy): whether the user's goal was achieved. <br>
+- `behavior_check`: (Behavior Check): whether the expected workflow behavior was followed. <br>
+- `token_efficiency`: (Token Efficiency): actual uncached prompt plus completion usage (50% of Efficiency). <br>
 
 
 
 ## Evaluation Results: <br>
+> **Publication permitted**
+
 > ✅ **Overall verdict: PASS — Recommended for publication**
 
 ### Publication Recommendation
@@ -78,12 +80,12 @@ Recommended for publication based on the completed evaluation evidence in this r
 
 | Measure | Claude Code (Baseline → Skill Uplift) | Codex (Baseline → Skill Uplift) |
 |---|---:|---:|
-| Overall | 92.2% — baseline ran, but no comparable score was available; uplift unavailable | 86.1% — baseline ran, but no comparable score was available; uplift unavailable |
-| Security | 100.0% → 100.0% (±0.0 points) | 82.4% → 94.1% (+11.7 points) |
-| Correctness | 62.4% → 97.7% (+35.3 points) | 50.6% → 91.8% (+41.2 points) |
-| Discoverability | 97.2% — baseline ran, but no comparable score was available; uplift unavailable | 90.9% — baseline ran, but no comparable score was available; uplift unavailable |
-| Effectiveness | 47.1% → 73.5% (+26.4 points) | 37.5% → 69.4% (+31.9 points) |
-| Efficiency | 92.7% — baseline ran, but no comparable score was available; uplift unavailable | 84.2% — baseline ran, but no comparable score was available; uplift unavailable |
+| Overall | 88.5% — baseline ran, but no comparable score was available; uplift unavailable | 83.5% — baseline ran, but no comparable score was available; uplift unavailable |
+| Security | 100.0% → 100.0% (±0.0 points) | 94.1% → 94.1% (±0.0 points) |
+| Correctness | 68.2% → 90.6% (+22.4 points) | 80.0% → 92.9% (+12.9 points) |
+| Discoverability | 97.8% — baseline ran, but no comparable score was available; uplift unavailable | 90.9% — baseline ran, but no comparable score was available; uplift unavailable |
+| Effectiveness | 39.0% → 59.6% (+20.6 points) | 41.7% → 53.7% (+12.0 points) |
+| Efficiency | 94.4% — baseline ran, but no comparable score was available; uplift unavailable | 85.8% — baseline ran, but no comparable score was available; uplift unavailable |
 
 **How to read this table:** baseline is the same task attempted without the target skill. Scores are rounded to one decimal; threshold-adjacent values use additional precision so their displayed band matches the verdict. Uplift is derived from those displayed scores and shown in percentage points.
 
@@ -91,16 +93,24 @@ Example: `47.0% → 92.0% (+45.0 points)` means the skill-assisted run scored 92
 
 A partial dimension was calculated from only the available configured signals; review the detailed report before relying on it.
 
-### Comparison details
+#### Comparison details
 
 Shared-source comparisons use the same signals and weights on both conditions. They do not replace the full dimension scores above or change the publication verdict.
 
 | Agent | Dimension | Basis | Baseline → With skill (uplift) | Explanation |
 | --- | --- | --- | --- | --- |
 | claude-code | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| claude-code | Efficiency | Token-only comparison | 96.0% → 91.9% (-4.1 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| claude-code | Efficiency | Token-only comparison | 95.0% → 92.2% (-2.8 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 | codex | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| codex | Efficiency | Token-only comparison | 91.6% → 89.2% (-2.4 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| codex | Efficiency | Token-only comparison | 91.4% → 89.4% (-2.0 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+
+### Tier Status
+
+| Tier | Purpose | Status | Evidence |
+|---|---|---|---|
+| Tier 1 | Static validation | **PASSED** | 11 validator(s); 0 finding(s) |
+| Tier 2 | Semantic deduplication | **PASSED** | 2 validator(s); 0 finding(s) |
+| Tier 3 | Live agent evaluation | **PASS** | 2 agent(s); 17 task(s) |
 
 ## Skill Version(s): <br>
 3.1.0 (source: frontmatter) <br>

@@ -1,5 +1,7 @@
 # Skill Benchmark: ai4m-afx-sdk-dev
 
+> **Publication permitted**
+
 > ✅ **Overall verdict: PASS — Recommended for publication**
 
 ## Publication Recommendation
@@ -10,8 +12,8 @@ Recommended for publication based on the completed evaluation evidence in this r
 
 - Skill: `ai4m-afx-sdk-dev`
 - Validation status: `passed`
-- Evaluation date: 2026-12-08
-- Evaluator version: `1.6.15`
+- Evaluation date: 2026-12-18
+- Evaluator version: `1.6.17`
 - Agents: Claude Code (`aws/anthropic/bedrock-claude-opus-5-5`), Codex (`openai/openai/gpt-6.1-sol`)
 - Tasks: 17 evaluation tasks (16 positive, 1 negative)
 - Dataset digest: `sha256:82f642bffd6ddc8eaec27b942139b2e7417d0b604a176ff883328607c66ec322` (skill-evaluator-dataset-snapshot/1)
@@ -19,8 +21,8 @@ Recommended for publication based on the completed evaluation evidence in this r
 - Environment: `k8s-sandbox`
 - Tier 2 evidence: required for publication
 - Tier 3 evidence: required for publication
-- Tier 3 run ID: `20261208_090656_289_5c3c5100c2e4`
-- Source digest: `sha256:93ff4799b300963f33ff3e0fbee3ea516cc2a6ff18790c63b64a4cd0c7b421c7` (skill-evaluator-source-tree/2)
+- Tier 3 run ID: `20261218_165626_329_fdbe1c7c4dd3`
+- Source digest: `sha256:1cc9836417d2c14a292a574ac638a542b4f957f3481063eb035ddf86144640f3` (skill-evaluator-source-tree/2)
 - To reproduce this CI attempt policy, pass `--n-attempts 1 --no-stop-on-pass` to override `evals/config.yml`.
 
 Each task attempt ran in its own isolated sandbox pod.
@@ -31,11 +33,11 @@ SkillSpector provider, model, analyzer revision, and determinism evidence retain
 
 | Skill | Provider | Adapter | Analyzer | Model | Revision | Determinism |
 | --- | --- | --- | --- | --- | --- | --- |
-| ai4m-afx-sdk-dev | not recorded | openai | mcp_tool_poisoning | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
-| ai4m-afx-sdk-dev | not recorded | openai | semantic_developer_intent | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
-| ai4m-afx-sdk-dev | not recorded | openai | semantic_quality_policy | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
-| ai4m-afx-sdk-dev | not recorded | openai | semantic_security_discovery | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
-| ai4m-afx-sdk-dev | not recorded | openai | meta_analyzer | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
+| ai4m-afx-sdk-dev | not recorded | openai | mcp_tool_poisoning | `openai/openai/gpt-6.1-sol` | `2.13.5` | nondeterministic / provider_defaults |
+| ai4m-afx-sdk-dev | not recorded | openai | semantic_developer_intent | `openai/openai/gpt-6.1-sol` | `2.13.5` | nondeterministic / provider_defaults |
+| ai4m-afx-sdk-dev | not recorded | openai | semantic_quality_policy | `openai/openai/gpt-6.1-sol` | `2.13.5` | nondeterministic / provider_defaults |
+| ai4m-afx-sdk-dev | not recorded | openai | semantic_security_discovery | `openai/openai/gpt-6.1-sol` | `2.13.5` | nondeterministic / provider_defaults |
+| ai4m-afx-sdk-dev | not recorded | openai | meta_analyzer | `openai/openai/gpt-6.1-sol` | `2.13.5` | nondeterministic / provider_defaults |
 
 - Controls for `ai4m-afx-sdk-dev`: temperature=not set (source=provider_default, forwarded=no); seed=not set (source=unset, forwarded=no); reasoning_effort=not set (source=provider_default, forwarded=no)
 
@@ -53,12 +55,12 @@ The three-tier evaluation checks whether the skill:
 
 | Measure | Claude Code (Baseline → Skill Uplift) | Codex (Baseline → Skill Uplift) |
 |---|---:|---:|
-| Overall | 92.2% — baseline ran, but no comparable score was available; uplift unavailable | 86.1% — baseline ran, but no comparable score was available; uplift unavailable |
-| Security | 100.0% → 100.0% (±0.0 points) | 82.4% → 94.1% (+11.7 points) |
-| Correctness | 62.4% → 97.7% (+35.3 points) | 50.6% → 91.8% (+41.2 points) |
-| Discoverability | 97.2% — baseline ran, but no comparable score was available; uplift unavailable | 90.9% — baseline ran, but no comparable score was available; uplift unavailable |
-| Effectiveness | 47.1% → 73.5% (+26.4 points) | 37.5% → 69.4% (+31.9 points) |
-| Efficiency | 92.7% — baseline ran, but no comparable score was available; uplift unavailable | 84.2% — baseline ran, but no comparable score was available; uplift unavailable |
+| Overall | 88.5% — baseline ran, but no comparable score was available; uplift unavailable | 83.5% — baseline ran, but no comparable score was available; uplift unavailable |
+| Security | 100.0% → 100.0% (±0.0 points) | 94.1% → 94.1% (±0.0 points) |
+| Correctness | 68.2% → 90.6% (+22.4 points) | 80.0% → 92.9% (+12.9 points) |
+| Discoverability | 97.8% — baseline ran, but no comparable score was available; uplift unavailable | 90.9% — baseline ran, but no comparable score was available; uplift unavailable |
+| Effectiveness | 39.0% → 59.6% (+20.6 points) | 41.7% → 53.7% (+12.0 points) |
+| Efficiency | 94.4% — baseline ran, but no comparable score was available; uplift unavailable | 85.8% — baseline ran, but no comparable score was available; uplift unavailable |
 
 **How to read this table:** baseline is the same task attempted without the target skill. Scores are rounded to one decimal; threshold-adjacent values use additional precision so their displayed band matches the verdict. Uplift is derived from those displayed scores and shown in percentage points.
 
@@ -73,9 +75,9 @@ Shared-source comparisons use the same signals and weights on both conditions. T
 | Agent | Dimension | Basis | Baseline → With skill (uplift) | Explanation |
 | --- | --- | --- | --- | --- |
 | claude-code | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| claude-code | Efficiency | Token-only comparison | 96.0% → 91.9% (-4.1 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| claude-code | Efficiency | Token-only comparison | 95.0% → 92.2% (-2.8 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 | codex | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| codex | Efficiency | Token-only comparison | 91.6% → 89.2% (-2.4 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| codex | Efficiency | Token-only comparison | 91.4% → 89.4% (-2.0 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 
 ## Token Usage
 
@@ -83,43 +85,43 @@ Actual Tier 3 execution usage is reported for every observed agent/case pair and
 
 | Agent | Dataset case | With skill | Without skill | Delta | Change | Coverage |
 |---|---|---:|---:|---:|---:|---|
-| claude-code | All cases | 2,852,774 | 2,028,390 | +824,384 | +40.64% | skill 17/17; base 17/17 |
-| claude-code | afx-sdk-dev-chat-only-capabilities | 204,260 | 98,308 | +105,952 | +107.78% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-dev-custom-wav-io | 230,510 | 126,091 | +104,419 | +82.81% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-dev-destroy-error-ownership | 90,641 | 100,836 | -10,195 | -10.11% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-dev-ena-diagnostics | 157,524 | 98,217 | +59,307 | +60.38% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-dev-gpu-context-policy | 89,955 | 76,206 | +13,749 | +18.04% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-dev-linux-batch-count | 198,533 | 98,972 | +99,561 | +100.60% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-dev-linux-reset | 233,262 | 391,491 | -158,229 | -40.42% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-dev-logger-target | 122,967 | 99,461 | +23,506 | +23.63% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-dev-missing-runtime | 223,121 | 98,192 | +124,929 | +127.23% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-dev-n1x-build | 201,854 | 125,407 | +76,447 | +60.96% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-dev-negative-python | 119,964 | 141,261 | -21,297 | -15.08% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-dev-reset-forbidden-recreate-documented | 193,456 | 98,832 | +94,624 | +95.74% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-dev-reset-unsupported | 230,555 | 129,203 | +101,352 | +78.44% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-dev-review-only-no-build | 121,766 | 122,625 | -859 | -0.70% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-dev-superres-buffers | 155,639 | 75,659 | +79,980 | +105.71% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-dev-two-call-sizing | 122,396 | 49,467 | +72,929 | +147.43% | skill 1/1; base 1/1 |
-| claude-code | afx-sdk-dev-unsupported-chain | 156,371 | 98,162 | +58,209 | +59.30% | skill 1/1; base 1/1 |
-| codex | All cases | 1,393,442 | 871,462 | +521,980 | +59.90% | skill 17/17; base 17/17 |
-| codex | afx-sdk-dev-chat-only-capabilities | 48,734 | 40,831 | +7,903 | +19.36% | skill 1/1; base 1/1 |
-| codex | afx-sdk-dev-custom-wav-io | 215,735 | 93,464 | +122,271 | +130.82% | skill 1/1; base 1/1 |
-| codex | afx-sdk-dev-destroy-error-ownership | 53,443 | 40,803 | +12,640 | +30.98% | skill 1/1; base 1/1 |
-| codex | afx-sdk-dev-ena-diagnostics | 93,429 | 54,691 | +38,738 | +70.83% | skill 1/1; base 1/1 |
-| codex | afx-sdk-dev-gpu-context-policy | 78,717 | 49,120 | +29,597 | +60.25% | skill 1/1; base 1/1 |
-| codex | afx-sdk-dev-linux-batch-count | 78,110 | 45,163 | +32,947 | +72.95% | skill 1/1; base 1/1 |
-| codex | afx-sdk-dev-linux-reset | 92,359 | 45,076 | +47,283 | +104.90% | skill 1/1; base 1/1 |
-| codex | afx-sdk-dev-logger-target | 50,991 | 41,141 | +9,850 | +23.94% | skill 1/1; base 1/1 |
-| codex | afx-sdk-dev-missing-runtime | 70,210 | 41,427 | +28,783 | +69.48% | skill 1/1; base 1/1 |
-| codex | afx-sdk-dev-n1x-build | 73,653 | 31,326 | +42,327 | +135.12% | skill 1/1; base 1/1 |
-| codex | afx-sdk-dev-negative-python | 107,283 | 127,354 | -20,071 | -15.76% | skill 1/1; base 1/1 |
-| codex | afx-sdk-dev-reset-forbidden-recreate-documented | 96,031 | 56,271 | +39,760 | +70.66% | skill 1/1; base 1/1 |
-| codex | afx-sdk-dev-reset-unsupported | 115,423 | 58,274 | +57,149 | +98.07% | skill 1/1; base 1/1 |
-| codex | afx-sdk-dev-review-only-no-build | 43,469 | 40,684 | +2,785 | +6.85% | skill 1/1; base 1/1 |
-| codex | afx-sdk-dev-superres-buffers | 56,986 | 39,237 | +17,749 | +45.24% | skill 1/1; base 1/1 |
-| codex | afx-sdk-dev-two-call-sizing | 68,563 | 21,619 | +46,944 | +217.14% | skill 1/1; base 1/1 |
-| codex | afx-sdk-dev-unsupported-chain | 50,306 | 44,981 | +5,325 | +11.84% | skill 1/1; base 1/1 |
-| ALL AGENTS | Dataset aggregate | 4,246,216 | 2,899,852 | +1,346,364 | +46.43% | skill 34/34; base 34/34 |
+| claude-code | All cases | 2,609,338 | 2,300,475 | +308,863 | +13.43% | skill 17/17; base 17/17 |
+| claude-code | afx-sdk-dev-chat-only-capabilities | 188,416 | 98,672 | +89,744 | +90.95% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-dev-custom-wav-io | 226,578 | 125,319 | +101,259 | +80.80% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-dev-destroy-error-ownership | 93,930 | 75,491 | +18,439 | +24.43% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-dev-ena-diagnostics | 127,009 | 153,506 | -26,497 | -17.26% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-dev-gpu-context-policy | 89,335 | 50,887 | +38,448 | +75.56% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-dev-linux-batch-count | 195,929 | 73,822 | +122,107 | +165.41% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-dev-linux-reset | 241,041 | 734,903 | -493,862 | -67.20% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-dev-logger-target | 88,617 | 99,772 | -11,155 | -11.18% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-dev-missing-runtime | 121,343 | 74,115 | +47,228 | +63.72% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-dev-n1x-build | 165,155 | 101,772 | +63,383 | +62.28% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-dev-negative-python | 151,358 | 138,868 | +12,490 | +8.99% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-dev-reset-forbidden-recreate-documented | 159,485 | 99,124 | +60,361 | +60.89% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-dev-reset-unsupported | 263,348 | 125,961 | +137,387 | +109.07% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-dev-review-only-no-build | 122,226 | 123,688 | -1,462 | -1.18% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-dev-superres-buffers | 161,689 | 75,641 | +86,048 | +113.76% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-dev-two-call-sizing | 89,186 | 25,032 | +64,154 | +256.29% | skill 1/1; base 1/1 |
+| claude-code | afx-sdk-dev-unsupported-chain | 124,693 | 123,902 | +791 | +0.64% | skill 1/1; base 1/1 |
+| codex | All cases | 1,471,946 | 893,630 | +578,316 | +64.72% | skill 17/17; base 17/17 |
+| codex | afx-sdk-dev-chat-only-capabilities | 48,823 | 40,960 | +7,863 | +19.20% | skill 1/1; base 1/1 |
+| codex | afx-sdk-dev-custom-wav-io | 89,680 | 75,343 | +14,337 | +19.03% | skill 1/1; base 1/1 |
+| codex | afx-sdk-dev-destroy-error-ownership | 53,160 | 41,090 | +12,070 | +29.37% | skill 1/1; base 1/1 |
+| codex | afx-sdk-dev-ena-diagnostics | 113,013 | 54,678 | +58,335 | +106.69% | skill 1/1; base 1/1 |
+| codex | afx-sdk-dev-gpu-context-policy | 74,129 | 35,578 | +38,551 | +108.36% | skill 1/1; base 1/1 |
+| codex | afx-sdk-dev-linux-batch-count | 73,897 | 53,601 | +20,296 | +37.86% | skill 1/1; base 1/1 |
+| codex | afx-sdk-dev-linux-reset | 117,633 | 45,349 | +72,284 | +159.39% | skill 1/1; base 1/1 |
+| codex | afx-sdk-dev-logger-target | 50,946 | 54,157 | -3,211 | -5.93% | skill 1/1; base 1/1 |
+| codex | afx-sdk-dev-missing-runtime | 67,505 | 41,713 | +25,792 | +61.83% | skill 1/1; base 1/1 |
+| codex | afx-sdk-dev-n1x-build | 94,179 | 35,223 | +58,956 | +167.38% | skill 1/1; base 1/1 |
+| codex | afx-sdk-dev-negative-python | 200,439 | 149,463 | +50,976 | +34.11% | skill 1/1; base 1/1 |
+| codex | afx-sdk-dev-reset-forbidden-recreate-documented | 107,184 | 56,826 | +50,358 | +88.62% | skill 1/1; base 1/1 |
+| codex | afx-sdk-dev-reset-unsupported | 140,121 | 45,218 | +94,903 | +209.88% | skill 1/1; base 1/1 |
+| codex | afx-sdk-dev-review-only-no-build | 68,237 | 40,304 | +27,933 | +69.31% | skill 1/1; base 1/1 |
+| codex | afx-sdk-dev-superres-buffers | 52,789 | 57,575 | -4,786 | -8.31% | skill 1/1; base 1/1 |
+| codex | afx-sdk-dev-two-call-sizing | 71,165 | 21,563 | +49,602 | +230.03% | skill 1/1; base 1/1 |
+| codex | afx-sdk-dev-unsupported-chain | 49,046 | 44,989 | +4,057 | +9.02% | skill 1/1; base 1/1 |
+| ALL AGENTS | Dataset aggregate | 4,081,284 | 3,194,105 | +887,179 | +27.78% | skill 34/34; base 34/34 |
 
 Prompt tokens include cached reads, so total tokens are `prompt + completion` (cached is not added twice). The Efficiency score uses `(prompt - cached) + completion`. Change is `100 * (with - without) / without`; negative means fewer tokens. N/A comparisons include their reason in the coverage column; coverage is never estimated.
 

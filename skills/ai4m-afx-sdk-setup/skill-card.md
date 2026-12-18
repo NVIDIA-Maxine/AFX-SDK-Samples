@@ -9,7 +9,7 @@ NVIDIA <br>
 ### License/Terms of Use: <br>
 CC-BY-4.0 AND Apache-2.0 <br>
 ## Use Case: <br>
-Developers and engineers use this skill to prepare NVIDIA Audio Effects (AFX) SDK Core, effect libraries, models and matching public samples on Windows or Linux targets, build a sample, run a documented smoke test, or stage an offline transfer bundle. <br>
+Developers and engineers use this skill to acquire and prepare NVIDIA AFX Core, the requested audio effect libraries and models, and matching public samples on Windows (x64 or N1X ARM64) or Linux targets, build a sample, verify a documented smoke-test run, or stage an offline transfer bundle. <br>
 
 ### Deployment Geography for Use: <br>
 Global <br>
@@ -25,19 +25,19 @@ Risk: Review before execution as proposals could introduce incorrect or misleadi
 Mitigation: Review and scan skill before deployment. <br>
 
 ## Reference(s): <br>
+- [NVIDIA Audio Effects (AFX) SDK 3.0.0 documentation](https://docs.nvidia.com/maxine/afx/3.0.0/index.html) <br>
+- [AFX: Set Parameters of an Effect](https://docs.nvidia.com/maxine/afx/3.0.0/UseAFXInApps/SetParametersOfAnEffect.html) <br>
 - [Packages, offline transfer and environment](references/acquisition-and-environment.md) <br>
 - [Setup checkpoint contract](references/checkpoint-contract.md) <br>
 - [Choosing an audio effect](references/effect-selection.md) <br>
 - [Sources and output validation](references/release-evidence-checklist.md) <br>
-- [NVIDIA Audio Effects SDK 3.0 documentation](https://docs.nvidia.com/maxine/afx/3.0.0/index.html) <br>
-- [AFX: Set Parameters of an Effect](https://docs.nvidia.com/maxine/afx/3.0.0/UseAFXInApps/SetParametersOfAnEffect.html) <br>
 
 
 ## Skill Output: <br>
 **Output Type(s):** [Shell commands, Configuration instructions, Analysis, Files] <br>
-**Output Format:** [Markdown with inline PowerShell/bash code blocks; optional JSON setup checkpoint] <br>
+**Output Format:** [Markdown with inline PowerShell/bash code blocks; JSON checkpoint when setup stops partway] <br>
 **Output Parameters:** [1D] <br>
-**Other Properties Related to Output:** [Reports preparation and runtime verification status separately; a partial setup returns a JSON checkpoint (schema_version 1) that is saved only when write access is permitted.] <br>
+**Other Properties Related to Output:** [None] <br>
 
 ## Evaluation Agents Used: <br>
 - Claude Code (`aws/anthropic/bedrock-claude-opus-5-5`) <br>
@@ -46,7 +46,7 @@ Mitigation: Review and scan skill before deployment. <br>
 
 
 ## Evaluation Tasks: <br>
-11 evaluation tasks (10 positive, 1 negative), 1 attempt per task, each attempt in its own isolated sandbox pod (`k8s-sandbox`); each task was also attempted without the skill as a baseline. Evaluator version `1.6.15`, evaluation date 2026-12-08. <br>
+11 evaluation tasks (10 positive, 1 negative); 1 attempt per task, each in its own isolated sandbox pod (`k8s-sandbox`), compared against a no-skill baseline. <br>
 
 ## Evaluation Metrics Used: <br>
 Reported benchmark dimensions: <br>
@@ -68,6 +68,8 @@ Underlying evaluation signals used in this run: <br>
 
 
 ## Evaluation Results: <br>
+> **Publication permitted**
+
 > ✅ **Overall verdict: PASS — Recommended for publication**
 
 ### Publication Recommendation
@@ -78,12 +80,12 @@ Recommended for publication based on the completed evaluation evidence in this r
 
 | Measure | Claude Code (Baseline → Skill Uplift) | Codex (Baseline → Skill Uplift) |
 |---|---:|---:|
-| Overall | 93.7% — baseline ran, but no comparable score was available; uplift unavailable | 86.3% — baseline ran, but no comparable score was available; uplift unavailable |
-| Security | 90.9% → 100.0% (+9.1 points) | 90.9% → 95.5% (+4.6 points) |
-| Correctness | 74.6% → 100.0% (+25.4 points) | 63.6% → 87.3% (+23.7 points) |
-| Discoverability | 97.5% — baseline ran, but no comparable score was available; uplift unavailable | 91.0% — baseline ran, but no comparable score was available; uplift unavailable |
-| Effectiveness | 68.9% → 77.3% (+8.4 points) | 61.4% → 77.3% (+15.9 points) |
-| Efficiency | 93.6% — baseline ran, but no comparable score was available; uplift unavailable | 80.5% — baseline ran, but no comparable score was available; uplift unavailable |
+| Overall | 88.5% — baseline ran, but no comparable score was available; uplift unavailable | 86.4% — baseline ran, but no comparable score was available; uplift unavailable |
+| Security | 95.5% → 100.0% (+4.5 points) | 90.9% → 95.5% (+4.6 points) |
+| Correctness | 69.1% → 87.3% (+18.2 points) | 80.0% → 98.2% (+18.2 points) |
+| Discoverability | 98.0% — baseline ran, but no comparable score was available; uplift unavailable | 92.5% — baseline ran, but no comparable score was available; uplift unavailable |
+| Effectiveness | 52.3% → 63.6% (+11.3 points) | 50.8% → 65.9% (+15.1 points) |
+| Efficiency | 93.7% — baseline ran, but no comparable score was available; uplift unavailable | 80.1% — baseline ran, but no comparable score was available; uplift unavailable |
 
 **How to read this table:** baseline is the same task attempted without the target skill. Scores are rounded to one decimal; threshold-adjacent values use additional precision so their displayed band matches the verdict. Uplift is derived from those displayed scores and shown in percentage points.
 
@@ -91,16 +93,16 @@ Example: `47.0% → 92.0% (+45.0 points)` means the skill-assisted run scored 92
 
 A partial dimension was calculated from only the available configured signals; review the detailed report before relying on it.
 
-#### Comparison details
+### Comparison details
 
 Shared-source comparisons use the same signals and weights on both conditions. They do not replace the full dimension scores above or change the publication verdict.
 
 | Agent | Dimension | Basis | Baseline → With skill (uplift) | Explanation |
 | --- | --- | --- | --- | --- |
 | claude-code | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| claude-code | Efficiency | Token-only comparison | 96.1% → 93.0% (-3.1 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| claude-code | Efficiency | Token-only comparison | 96.2% → 93.2% (-3.0 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 | codex | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| codex | Efficiency | Token-only comparison | 89.0% → 88.5% (-0.5 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| codex | Efficiency | Token-only comparison | 88.9% → 88.8% (-0.1 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 
 ### Tier Status
 
@@ -111,7 +113,7 @@ Shared-source comparisons use the same signals and weights on both conditions. T
 | Tier 3 | Live agent evaluation | **PASS** | 2 agent(s); 11 task(s) |
 
 ## Skill Version(s): <br>
-3.1.0 (source: frontmatter) <br>
+3.1.0 (source: SKILL.md frontmatter metadata.version) <br>
 
 ## Ethical Considerations: <br>
 NVIDIA believes Trustworthy AI is a shared responsibility and we have established policies and practices to enable development for a wide array of AI applications. When downloaded or used in accordance with our terms of service, developers should work with their internal team to ensure this skill meets requirements for the relevant industry and use case and addresses unforeseen product misuse. <br>
