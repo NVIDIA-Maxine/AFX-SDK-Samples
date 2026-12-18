@@ -8,4 +8,3 @@ This repository contains sample applications for the following platforms:
 - [`windows`](windows): Sample application for using the Windows SDK
 - [`linux`](linux): Sample application for using the Linux SDK
 - [`skills`](skills): Agentic Skills for SDK
-- 
